@@ -19,7 +19,7 @@ func TestProxy_UntrustedPeerIgnoresForgedXFF(t *testing.T) {
 	if v := up.last().Header.Values("X-Forwarded-For"); len(v) != 1 || v[0] != "127.0.0.1" {
 		t.Errorf("upstream X-Forwarded-For = %q, want only the socket ip", v)
 	}
-	if recs := rec.all(); len(recs) != 1 || recs[0].ClientIP != "127.0.0.1" {
+	if recs := rec.wait(1); len(recs) != 1 || recs[0].ClientIP != "127.0.0.1" {
 		t.Errorf("telemetry client ip = %+v, want 127.0.0.1", recs)
 	}
 	// A fresh forged address does not buy a fresh bucket: the limiter is
@@ -36,7 +36,7 @@ func TestProxy_TrustedPeerKeepsChain(t *testing.T) {
 	if v := up.last().Header.Get("X-Forwarded-For"); v != "198.51.100.1, 203.0.113.5" {
 		t.Errorf("upstream X-Forwarded-For = %q", v)
 	}
-	if recs := rec.all(); len(recs) != 1 || recs[0].ClientIP != "203.0.113.5" {
+	if recs := rec.wait(1); len(recs) != 1 || recs[0].ClientIP != "203.0.113.5" {
 		t.Errorf("telemetry client ip = %+v", recs)
 	}
 }

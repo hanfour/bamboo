@@ -37,6 +37,21 @@ func (m *memRecorder) all() []Record {
 	return append([]Record(nil), m.recs...)
 }
 
+// wait returns the records once at least n have arrived, or whatever is
+// there after two seconds. The handler records in a defer, after the
+// response has already reached the client, so an assertion made straight
+// after the response can run before the record exists.
+func (m *memRecorder) wait(n int) []Record {
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		recs := m.all()
+		if len(recs) >= n || time.Now().After(deadline) {
+			return recs
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
 func routeTo(t *testing.T, upstreamURL string) routes.Route {
 	t.Helper()
 	hostPort := strings.TrimPrefix(upstreamURL, "http://")
@@ -115,7 +130,7 @@ func TestProxy_RoutesByHostAndSetsHeaders(t *testing.T) {
 			t.Errorf("%s = %q, want %q", k, v, want)
 		}
 	}
-	recs := rec.all()
+	recs := rec.wait(1)
 	if len(recs) != 1 || recs[0].ServiceID != "svc-1" || recs[0].ClientIP != "203.0.113.7" ||
 		recs[0].Status != 200 || recs[0].BytesIn != 4 || recs[0].BytesOut != 5 {
 		t.Errorf("record = %+v", recs)
