@@ -214,6 +214,14 @@ func (t *deskTerm) run(d *Desk) {
 	select {
 	case err := <-waitCh:
 		t.code = exitCodeOf(err)
+		// The process has exited, but what it printed last may still sit
+		// in the pty, and a master closed before the pump's first read
+		// drops it. Wait for the pump to reach the end first, as the
+		// session server's pty path does; stop still cuts the wait short.
+		select {
+		case <-readDone:
+		case <-t.stopCh:
+		}
 	case <-t.stopCh:
 		if t.cmd.Process != nil {
 			_ = t.cmd.Process.Kill()
