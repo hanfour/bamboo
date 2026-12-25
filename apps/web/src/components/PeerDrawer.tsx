@@ -68,6 +68,9 @@ type Props = {
  // the full peer list; the picker filters out the peer itself.
  exitNodeOptions: Peer[];
  open: boolean;
+ // loading: the drawer was opened for a device whose details are still
+ // on their way.
+ loading?: boolean;
  onClose: () => void;
  // onDeleted fires after a successful delete so PeersView can clear
  // the ?selected= URL query — otherwise the drawer would re-open
@@ -80,10 +83,11 @@ type Props = {
 // forward and link-sharing both work; `peer` is null when the id
 // resolved to 404 (deleted peer or stale link), and the drawer
 // renders a not-found state in that case.
-export function PeerDrawer({ peerResult, events, connectionEvents, routeConflicts, bandwidth, exitNodeOptions, open, onClose, onDeleted }: Props) {
+export function PeerDrawer({ peerResult, events, connectionEvents, routeConflicts, bandwidth, exitNodeOptions, open, loading = false, onClose, onDeleted }: Props) {
  const peer = peerResult?.kind === 'ok' ? peerResult.value : null;
  const t = useTranslations('peers.drawer');
  const tStatus = useTranslations('peers.status');
+ const tf = useTranslations('fetchError');
  const panelRef = useRef<HTMLDivElement>(null);
 
  // Focus management + body scroll lock + ESC + Tab trap. See
@@ -95,6 +99,9 @@ export function PeerDrawer({ peerResult, events, connectionEvents, routeConflict
  return (
  <div
  aria-hidden={!open}
+ // A closed drawer is only moved off screen; inert keeps its
+ // buttons out of the Tab order and away from screen readers.
+ {...(open ? {} : { inert: '' as unknown as undefined })}
  className={`fixed inset-0 z-40 transition ${open ? 'pointer-events-auto' : 'pointer-events-none'}`}
  >
  <div
@@ -113,8 +120,9 @@ export function PeerDrawer({ peerResult, events, connectionEvents, routeConflict
  }`}
  >
  <DrawerHeader peer={peer} statusLabel={peer ? tStatus(peer.status) : ''} onClose={onClose} closeLabel={t('close')} />
- <div className="flex-1 overflow-y-auto px-6 py-4">
- {renderBody(peerResult, events, connectionEvents, routeConflicts, bandwidth, exitNodeOptions, onDeleted, t)}
+ <div className="flex-1 overflow-y-auto px-6 py-4" aria-busy={loading}>
+ {loading && <DrawerSkeleton label={t('loading')} />}
+ {renderBody(peerResult, events, connectionEvents, routeConflicts, bandwidth, exitNodeOptions, onDeleted, t, tf)}
  </div>
  </div>
  </div>
@@ -185,9 +193,26 @@ function DrawerBody({
 
  return (
  <div className="space-y-6">
+ {/* Nine controls down this long panel report here. The message
+ stays in view wherever the panel is scrolled — a failed Delete at
+ the bottom used to put its error at the top, out of sight, and
+ looked as if nothing had happened — and it is announced. */}
  {error && (
- <div className="rounded-md border border-red-300 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:text-red-400">
+ <div
+ role="alert"
+ className="sticky top-0 z-10 flex items-start justify-between gap-3 rounded-md border border-red-300 bg-ink-950 px-3 py-2 text-sm text-red-700 shadow-lg shadow-ink-950/40 dark:border-red-900/50 dark:text-red-400"
+ >
+ <span>
  {t('errorPrefix')} {error}
+ </span>
+ <button
+ type="button"
+ onClick={() => setError(null)}
+ aria-label={t('close')}
+ className="shrink-0 rounded px-1 text-red-300/80 hover:text-red-200"
+ >
+ ×
+ </button>
  </div>
  )}
 
@@ -361,7 +386,12 @@ function HostnameField({ peer, onError }: { peer: Peer; onError: (msg: string | 
  ) : (
  <button
  type="button"
- onClick={() => setEditing(true)}
+ onClick={() => {
+ // Start from what is saved now, not from what this field held
+ // when the drawer opened.
+ setDraft(peer.hostname);
+ setEditing(true);
+ }}
  className="group flex items-center gap-2 text-left"
  title={t('inline.editHostname')}
  >
@@ -456,7 +486,10 @@ function DnsNameField({ peer, onError }: { peer: Peer; onError: (msg: string | n
  ) : (
  <button
  type="button"
- onClick={() => setEditing(true)}
+ onClick={() => {
+ setDraft(peer.peerDnsName ?? '');
+ setEditing(true);
+ }}
  className="group flex items-center gap-2 text-left"
  title={t('inline.editDnsName')}
  >
@@ -1234,6 +1267,7 @@ function renderBody(
  exitNodeOptions: Peer[],
  onDeleted: () => void,
  t: ReturnType<typeof useTranslations>,
+ tf: ReturnType<typeof useTranslations>,
 ) {
  if (peerResult === null) return null;
  switch (peerResult.kind) {
@@ -1254,6 +1288,12 @@ function renderBody(
  );
  case 'notFound':
  return <CenteredMessage tone="muted" message={t('notFound')} />;
+ // Signed out or not allowed used to fall through the switch: an
+ // empty drawer titled "—".
+ case 'unauthorized':
+ return <CenteredMessage tone="error" message={tf('unauthorized.title')} detail={tf('unauthorized.body')} />;
+ case 'forbidden':
+ return <CenteredMessage tone="error" message={tf('forbidden.title')} detail={tf('forbidden.body')} />;
  case 'error':
  return (
  <CenteredMessage
@@ -1263,6 +1303,24 @@ function renderBody(
  />
  );
  }
+}
+
+// DrawerSkeleton stands in for the details while they are fetched, in
+// the shape they will have, so the drawer can open on the click.
+function DrawerSkeleton({ label }: { label: string }) {
+ return (
+ <div role="status" className="space-y-6">
+ <span className="sr-only">{label}</span>
+ {[0, 1, 2].map((section) => (
+ <div key={section} className="space-y-3">
+ <div className="h-3 w-24 animate-pulse rounded bg-[#777]/20 motion-reduce:animate-none" />
+ {[0, 1, 2].map((row) => (
+ <div key={row} className="h-5 animate-pulse rounded bg-[#777]/10 motion-reduce:animate-none" />
+ ))}
+ </div>
+ ))}
+ </div>
+ );
 }
 
 // CenteredMessage is the shared layout for the drawer's two fallback

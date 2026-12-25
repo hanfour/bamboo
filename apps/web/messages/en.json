@@ -322,7 +322,8 @@
           "peer_desk_term": "Opened a terminal",
           "peer_desk_term_close": "Closed a terminal"
         }
-      }
+      },
+      "loading": "Loading this device…"
     },
     "toolbar": {
       "all": "All",

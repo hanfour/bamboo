@@ -322,7 +322,8 @@
           "peer_desk_term": "開啟終端機",
           "peer_desk_term_close": "關閉終端機"
         }
-      }
+      },
+      "loading": "正在載入這台裝置…"
     },
     "toolbar": {
       "all": "全部",

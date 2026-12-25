@@ -2,7 +2,7 @@
 
 'use client';
 
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { PeerBandwidthSample, PeerConnectionEvent, PeerRouteConflict } from '@/lib/api';
@@ -29,6 +29,9 @@ type Props = {
   // button), rendered by the server page.
   actions?: ReactNode;
 };
+
+// How long a click is believed before the server has confirmed it.
+const intentPatienceMs = 10_000;
 
 // PeersView owns the URL transitions that open/close the drawer.
 // The peer data itself is fetched server-side in peers/page.tsx so
@@ -57,7 +60,28 @@ export function PeersView({
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const open = Boolean(selectedId);
+  // The drawer follows the URL, which the server confirms only after
+  // fetching everything the drawer shows. `intent` is what was asked for
+  // in the meantime, so a click opens (or closes) the drawer at once:
+  //
+  //   settled(selectedId) → asked(intent) → settled(new selectedId)
+  //
+  // undefined means nothing is pending.
+  const [intent, setIntent] = useState<string | null | undefined>(undefined);
+  // The server answered: what it says stands.
+  useEffect(() => {
+    setIntent(undefined);
+  }, [selectedId]);
+  // It never answered (the request failed): stop pretending.
+  useEffect(() => {
+    if (intent === undefined) return;
+    const timer = setTimeout(() => setIntent(undefined), intentPatienceMs);
+    return () => clearTimeout(timer);
+  }, [intent]);
+  const wanted = intent === undefined ? selectedId : intent;
+  const open = Boolean(wanted);
+  // Asked for a device the server has not delivered yet.
+  const loadingPeer = open && wanted !== selectedId;
 
   const pending = peers.filter((p) => p.approvalStatus === 'pending');
   const active = peers.filter((p) => p.approvalStatus === 'approved');
@@ -74,6 +98,7 @@ export function PeersView({
         params.delete('selected');
       }
       const query = params.toString();
+      setIntent(id);
       router.push(query ? `${pathname}?${query}` : pathname, { scroll: false });
     },
     [pathname, router, searchParams],
@@ -137,11 +162,12 @@ export function PeersView({
       <PeerTable
         peers={shown}
         latestClientVersion={latestClientVersion}
-        selectedId={selectedId}
+        selectedId={wanted ?? undefined}
         onSelect={(id) => setSelected(id)}
       />
       <PeerDrawer
-        peerResult={selectedPeer}
+        peerResult={loadingPeer ? null : selectedPeer}
+        loading={loadingPeer}
         events={selectedEvents}
         connectionEvents={selectedConnectionEvents}
         routeConflicts={selectedRouteConflicts}
