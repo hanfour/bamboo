@@ -36,7 +36,9 @@ const (
 
 type x11 struct {
 	conn *xgb.Conn
-	root xproto.Window
+	// xauth is the cookie file the display was opened with.
+	xauth string
+	root  xproto.Window
 
 	// mu guards the pending flags and the size.
 	mu         sync.Mutex
@@ -126,6 +128,7 @@ func openX11(display, xauthority string) (Backend, error) {
 		atoms:  map[string]xproto.Atom{},
 		closed: make(chan struct{}),
 	}
+	b.xauth = xauthority
 	if err := b.init(display); err != nil {
 		conn.Close()
 		return nil, err
@@ -361,6 +364,22 @@ func (b *x11) attachSegment(size int) error {
 	}
 	b.seg, b.segData, b.segSize = seg, data, size
 	return nil
+}
+
+// Owner implements SessionOwner: the user of the desktop session,
+// taken from the owner of its cookie file, else of the X server.
+func (b *x11) Owner() (uid, gid int, ok bool) {
+	var st unix.Stat_t
+	if b.xauth != "" && unix.Stat(b.xauth, &st) == nil && st.Uid != 0 {
+		return int(st.Uid), int(st.Gid), true
+	}
+	matches, _ := filepath.Glob("/tmp/.X11-unix/X*")
+	for _, m := range matches {
+		if unix.Stat(m, &st) == nil && st.Uid != 0 {
+			return int(st.Uid), int(st.Gid), true
+		}
+	}
+	return 0, 0, false
 }
 
 // serverUID returns the user the X server runs as, read from the

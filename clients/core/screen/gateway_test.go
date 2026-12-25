@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -338,4 +340,121 @@ func TestGatewayThumbnails(t *testing.T) {
 		t.Errorf("thumbnail is %v, want 426x266 (a third of 1280x800)", b)
 	}
 	_ = r
+}
+
+func postFile(t *testing.T, url, body string, headers map[string]string) (int, fileResult) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPost, url, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var out fileResult
+	_ = json.NewDecoder(resp.Body).Decode(&out)
+	return resp.StatusCode, out
+}
+
+func TestGatewayReceivesFiles(t *testing.T) {
+	r := newRig(t, 64, 64, HostConfig{Password: "pw"})
+	dir := filepath.Join(t.TempDir(), "Downloads")
+	srv := serveGateway(t, GatewayConfig{Host: r.h, Password: "pw", Files: dir})
+	ok := map[string]string{fileHeader: "1", filePasswordHeader: "pw"}
+
+	if code, _ := postFile(t, srv.URL+"/api/files?name=a.txt", "x", map[string]string{filePasswordHeader: "pw"}); code != http.StatusForbidden {
+		t.Errorf("without the header: status %d, want 403", code)
+	}
+	if code, _ := postFile(t, srv.URL+"/api/files?name=a.txt", "x", map[string]string{fileHeader: "1"}); code != http.StatusUnauthorized {
+		t.Errorf("without the password: status %d, want 401", code)
+	}
+	if code, _ := postFile(t, srv.URL+"/api/files?name=..", "x", ok); code != http.StatusBadRequest {
+		t.Errorf("empty name: status %d, want 400", code)
+	}
+
+	code, out := postFile(t, srv.URL+"/api/files?name=report.pdf", "first", ok)
+	if code != http.StatusOK || out.Name != "report.pdf" || out.Bytes != 5 {
+		t.Fatalf("first upload: %d %+v", code, out)
+	}
+	// The same name again must not replace the first file.
+	if _, out = postFile(t, srv.URL+"/api/files?name=report.pdf", "second", ok); out.Name != "report (1).pdf" {
+		t.Errorf("second upload saved as %q", out.Name)
+	}
+	// A name with directories is reduced to its last part.
+	if _, out = postFile(t, srv.URL+"/api/files?name=..%2F..%2Fetc%2F.bashrc", "third", ok); out.Name != "bashrc" {
+		t.Errorf("path in name saved as %q", out.Name)
+	}
+	for name, want := range map[string]string{"report.pdf": "first", "report (1).pdf": "second", "bashrc": "third"} {
+		got, err := os.ReadFile(filepath.Join(dir, name)) //nolint:gosec // test path
+		if err != nil || string(got) != want {
+			t.Errorf("%s: %q, %v", name, got, err)
+		}
+	}
+	entries, _ := os.ReadDir(filepath.Dir(dir))
+	if len(entries) != 1 {
+		t.Errorf("files were written outside the folder: %v", entries)
+	}
+
+	// A link planted in the folder cannot lead a file out of it.
+	outside := filepath.Join(t.TempDir(), "victim")
+	if err := os.Symlink(outside, filepath.Join(dir, "link.txt")); err != nil {
+		t.Fatal(err)
+	}
+	_, out = postFile(t, srv.URL+"/api/files?name=link.txt", "evil", ok)
+	if _, err := os.Stat(outside); err == nil {
+		t.Fatal("an upload followed a link out of the folder")
+	}
+	if out.Name != "link (1).txt" {
+		t.Errorf("upload over a link saved as %q", out.Name)
+	}
+}
+
+func TestGatewayFilesOffAndViewOnly(t *testing.T) {
+	r := newRig(t, 64, 64, HostConfig{})
+	off := serveGateway(t, GatewayConfig{Host: r.h})
+	if code, _ := postFile(t, off.URL+"/api/files?name=a", "x", map[string]string{fileHeader: "1"}); code != http.StatusForbidden {
+		t.Errorf("no folder: status %d, want 403", code)
+	}
+	v := newRig(t, 64, 64, HostConfig{ViewOnly: true})
+	ro := serveGateway(t, GatewayConfig{Host: v.h, Files: t.TempDir()})
+	if code, _ := postFile(t, ro.URL+"/api/files?name=a", "x", map[string]string{fileHeader: "1"}); code != http.StatusForbidden {
+		t.Errorf("view-only: status %d, want 403", code)
+	}
+}
+
+func TestGatewayForwardsFilesToPeer(t *testing.T) {
+	r := newRig(t, 64, 64, HostConfig{})
+	dir := t.TempDir()
+	far := serveGateway(t, GatewayConfig{Host: r.h, Files: dir, Hosts: []string{"100.64.0.9"}})
+	farAddr := strings.TrimPrefix(far.URL, "http://")
+	lib := serveGateway(t, GatewayConfig{
+		Peers: func() []Peer {
+			return []Peer{{ID: "f", Name: "far", IP: "100.64.0.9"}, {ID: "v", Name: "plainvnc", IP: "100.64.0.10"}}
+		},
+		Dial: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			if addr != "100.64.0.9:54111" {
+				return nil, &net.OpError{Op: "dial", Err: context.DeadlineExceeded}
+			}
+			return (&net.Dialer{}).DialContext(ctx, network, farAddr)
+		},
+	})
+	h := map[string]string{fileHeader: "1"}
+	code, out := postFile(t, lib.URL+"/api/files?peer=far&name=notes.txt", "hello over the mesh", h)
+	if code != http.StatusOK || out.Name != "notes.txt" {
+		t.Fatalf("forwarded upload: %d %+v", code, out)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, "notes.txt")); string(got) != "hello over the mesh" { //nolint:gosec // test path
+		t.Errorf("file on the peer holds %q", got)
+	}
+	if code, _ := postFile(t, lib.URL+"/api/files?peer=plainvnc&name=a", "x", h); code != http.StatusBadGateway {
+		t.Errorf("peer without a gateway: status %d, want 502", code)
+	}
+	if code, _ := postFile(t, lib.URL+"/api/files?peer=10.1.1.1&name=a", "x", h); code != http.StatusNotFound {
+		t.Errorf("unknown peer: status %d, want 404", code)
+	}
 }

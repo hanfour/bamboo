@@ -9,6 +9,7 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	"image/jpeg"
 	"io"
@@ -17,6 +18,9 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -82,6 +86,12 @@ type GatewayConfig struct {
 	Hosts []string
 	// Name is this device's name.
 	Name string
+	// Files is the directory that receives files viewers send to
+	// this device's screen. Empty refuses them.
+	Files string
+	// FilesOwner, when set, is the user and group given to received
+	// files.
+	FilesOwner *[2]int
 	// Dial reaches other devices. Nil means a plain TCP dial.
 	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
 	// Logger receives connection events. Nil means slog.Default.
@@ -129,6 +139,7 @@ func NewGateway(cfg GatewayConfig) *Gateway {
 	g.mux.HandleFunc("GET /api/peers", g.peers)
 	g.mux.HandleFunc("GET /api/thumb", g.thumb)
 	g.mux.HandleFunc("GET /ws", g.ws)
+	g.mux.HandleFunc("POST /api/files", g.files)
 	return g
 }
 
@@ -200,6 +211,7 @@ func (g *Gateway) info(w http.ResponseWriter, _ *http.Request) {
 		out["width"], out["height"] = cw, ch
 		out["viewOnly"] = g.cfg.Host.cfg.ViewOnly
 		out["viewers"] = g.cfg.Host.Viewers()
+		out["files"] = g.cfg.Files != "" && !g.cfg.Host.cfg.ViewOnly
 	}
 	writeJSON(w, out)
 }
@@ -342,6 +354,161 @@ func shrink(img *image.RGBA, maxW int) *image.RGBA {
 		}
 	}
 	return out
+}
+
+// fileHeader must be present on an upload. A web page of another
+// origin cannot set it without a preflight this server never grants.
+const fileHeader = "X-Bamboo-Screens"
+
+// filePasswordHeader carries the screen password with an upload.
+const filePasswordHeader = "X-Bamboo-Screen-Password" //nolint:gosec // G101: a header name, not a secret
+
+// maxFileBytes bounds one received file.
+const maxFileBytes = 8 << 30
+
+type fileResult struct {
+	Name  string `json:"name,omitempty"`
+	Bytes int64  `json:"bytes,omitempty"`
+	Error string `json:"error,omitempty"`
+}
+
+// files receives one file for this device, or passes it on to the
+// peer named in the query.
+func (g *Gateway) files(w http.ResponseWriter, r *http.Request) {
+	fail := func(code int, msg string) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(code)
+		_ = json.NewEncoder(w).Encode(fileResult{Error: msg})
+	}
+	if r.Header.Get(fileHeader) == "" {
+		fail(http.StatusForbidden, "missing "+fileHeader+" header")
+		return
+	}
+	if peer := r.URL.Query().Get("peer"); peer != "" {
+		g.forwardFile(w, r, peer, fail)
+		return
+	}
+	if g.cfg.Host == nil || g.cfg.Files == "" || g.cfg.Host.cfg.ViewOnly {
+		fail(http.StatusForbidden, "this device does not accept files")
+		return
+	}
+	if g.cfg.Password != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get(filePasswordHeader)), []byte(g.cfg.Password)) != 1 {
+		fail(http.StatusUnauthorized, "password required")
+		return
+	}
+	name := safeFileName(r.URL.Query().Get("name"))
+	if name == "" {
+		fail(http.StatusBadRequest, "the file needs a name")
+		return
+	}
+	who, _ := r.Context().Value(whoKey{}).(string)
+	saved, n, err := g.saveFile(name, http.MaxBytesReader(w, r.Body, maxFileBytes))
+	if err != nil {
+		g.log.Warn("screen file refused", "peer", who, "name", name, "err", err)
+		fail(http.StatusInternalServerError, "could not save the file")
+		return
+	}
+	g.log.Info("screen file received", "peer", who, "name", saved, "bytes", n)
+	writeJSON(w, fileResult{Name: saved, Bytes: n})
+}
+
+// safeFileName reduces what a viewer sent to a plain file name: no
+// directories, no leading dot, no control characters.
+func safeFileName(name string) string {
+	name = strings.ReplaceAll(name, "\\", "/")
+	if i := strings.LastIndexByte(name, '/'); i >= 0 {
+		name = name[i+1:]
+	}
+	name = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, name)
+	name = strings.TrimLeft(strings.TrimSpace(name), ".")
+	if len(name) > 200 {
+		name = name[len(name)-200:]
+	}
+	return name
+}
+
+// saveFile writes body under a name that does not exist yet in the
+// files directory, and never follows a link out of it.
+func (g *Gateway) saveFile(name string, body io.Reader) (string, int64, error) {
+	if err := os.MkdirAll(g.cfg.Files, 0o700); err != nil {
+		return "", 0, err
+	}
+	own := func(path string) {
+		if o := g.cfg.FilesOwner; o != nil {
+			_ = os.Lchown(path, o[0], o[1])
+		}
+	}
+	own(g.cfg.Files)
+	root, err := os.OpenRoot(g.cfg.Files)
+	if err != nil {
+		return "", 0, err
+	}
+	defer func() { _ = root.Close() }()
+	ext := filepath.Ext(name)
+	base := strings.TrimSuffix(name, ext)
+	var f *os.File
+	saved := name
+	for i := 1; ; i++ {
+		f, err = root.OpenFile(saved, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, fs.ErrExist) || i > 999 {
+			return "", 0, err
+		}
+		saved = fmt.Sprintf("%s (%d)%s", base, i, ext)
+	}
+	n, err := io.Copy(f, body)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		_ = root.Remove(saved)
+		return "", 0, err
+	}
+	own(filepath.Join(g.cfg.Files, saved))
+	return saved, n, nil
+}
+
+// forwardFile passes an upload from the local viewer on to a peer's
+// own gateway.
+func (g *Gateway) forwardFile(w http.ResponseWriter, r *http.Request, peer string, fail func(int, string)) {
+	target, ok := g.resolve(peer)
+	if !ok {
+		fail(http.StatusNotFound, "not a device on this mesh")
+		return
+	}
+	u := url.URL{Scheme: "http", Host: net.JoinHostPort(target.IP, strconv.Itoa(WebPort)), Path: "/api/files"}
+	u.RawQuery = url.Values{"name": {r.URL.Query().Get("name")}}.Encode()
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, u.String(), r.Body)
+	if err != nil {
+		fail(http.StatusBadRequest, "bad request")
+		return
+	}
+	req.ContentLength = r.ContentLength
+	req.Header.Set(fileHeader, "1")
+	if pw := r.Header.Get(filePasswordHeader); pw != "" {
+		req.Header.Set(filePasswordHeader, pw)
+	}
+	client := &http.Client{Transport: &http.Transport{DialContext: g.cfg.Dial, DisableKeepAlives: true}}
+	resp, err := client.Do(req)
+	if err != nil {
+		fail(http.StatusBadGateway, "this device does not accept files")
+		return
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+		fail(http.StatusBadGateway, "this device does not accept files")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(resp.StatusCode)
+	_, _ = io.Copy(w, io.LimitReader(resp.Body, 4096))
 }
 
 // login is the first message of a viewer WebSocket.

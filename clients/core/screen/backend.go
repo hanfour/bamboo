@@ -71,3 +71,10 @@ type Backend interface {
 // right now, for example because the display is changing size. The
 // host skips the frame.
 var ErrRetry = errors.New("screen: capture not available right now")
+
+// SessionOwner is implemented by a Backend that knows which user the
+// desktop belongs to. Files sent to the screen are given to that
+// user.
+type SessionOwner interface {
+	Owner() (uid, gid int, ok bool)
+}

@@ -168,6 +168,9 @@ const session = {
     canvas.width = canvas.height = 1;
     stage.style.cursor = '';
     $('bar-back').hidden = !info.library;
+    // A device's own page knows whether it takes files; for other
+    // devices the answer comes with the first attempt.
+    $('bar-file').hidden = !peer && !info.files;
     $('bar-name').textContent = this.title();
     document.title = `${this.title()} · bamboo screens`;
     this.connect();
@@ -910,6 +913,57 @@ $('clip-copy').addEventListener('click', async () => {
   toast(t('clipCopied'));
 });
 
+// Files: dropped on the picture or picked with the button, they are
+// saved in the device user's Downloads folder.
+async function sendFiles(files) {
+  for (const f of files) {
+    toast(t('fileSending', f.name));
+    const q = new URLSearchParams({ name: f.name });
+    if (session.peer) q.set('peer', session.peer);
+    const headers = { 'X-Bamboo-Screens': '1' };
+    const cred = session.creds.get(session.peer);
+    if (cred && cred.password) headers['X-Bamboo-Screen-Password'] = cred.password;
+    try {
+      const res = await fetch(`api/files?${q}`, { method: 'POST', body: f, headers });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(res.status === 403 || res.status === 502 ? t('fileRefused') : out.error || String(res.status));
+      toast(t('fileSent', out.name));
+    } catch (err) {
+      toast(t('fileFailed', f.name, err.message));
+      return;
+    }
+  }
+}
+
+const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+let dragDepth = 0;
+$('session').addEventListener('dragenter', (e) => {
+  if (!hasFiles(e) || !session.connected) return;
+  e.preventDefault();
+  dragDepth++;
+  $('drop-hint').textContent = t('fileDrop', session.title());
+  $('drop-hint').hidden = false;
+});
+$('session').addEventListener('dragover', (e) => {
+  if (hasFiles(e)) e.preventDefault();
+});
+$('session').addEventListener('dragleave', () => {
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (!dragDepth) $('drop-hint').hidden = true;
+});
+$('session').addEventListener('drop', (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  dragDepth = 0;
+  $('drop-hint').hidden = true;
+  if (session.connected) sendFiles(Array.from(e.dataTransfer.files));
+});
+$('bar-file').addEventListener('click', () => $('file-input').click());
+$('file-input').addEventListener('change', (e) => {
+  sendFiles(Array.from(e.target.files));
+  e.target.value = '';
+});
+
 $('lib-search').addEventListener('input', () => library.render());
 $('lib-refresh').addEventListener('click', () => library.load());
 
@@ -927,6 +981,7 @@ function applyStrings() {
   $('help-body').innerHTML = t('helpBody');
   $('bar-keys').textContent = t('keys');
   $('bar-clip').textContent = t('clipboard');
+  $('bar-file').textContent = t('file');
   $('bar-kbd').textContent = t('keyboard');
   $('bar-full').textContent = t('full');
   $('bar-back').title = t('back');

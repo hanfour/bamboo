@@ -589,3 +589,16 @@ h1 span {
     padding: 24px 16px 48px;
   }
 }
+
+#drop-hint {
+  position: absolute;
+  inset: 12px;
+  display: grid;
+  place-items: center;
+  border: 2px dashed rgba(255, 255, 255, 0.7);
+  border-radius: 18px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #f3f3f3;
+  font-size: 18px;
+  pointer-events: none;
+}

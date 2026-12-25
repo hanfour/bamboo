@@ -113,6 +113,10 @@ Screens, macOS Screen Sharing (`vnc://<mesh-ip>`) and TigerVNC work as they
 are. Each sharing device serves the same viewer itself at
 `http://<mesh-ip>:54111`, which is the way in from a phone.
 
+Drop a file on the picture to send it: it lands in the Downloads folder of
+the desktop user on that device (`--screen-files <folder>` to choose another,
+`--screen-files off` to refuse).
+
 Only devices currently in the mesh can connect. To ask for a password as
 well, put it in a file and pass `--screen-password-file`, or set
 `BAMBOO_SCREEN_PASSWORD`. `--screen-view-only` lets peers watch but not

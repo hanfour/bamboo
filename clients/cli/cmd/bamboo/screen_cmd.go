@@ -14,6 +14,8 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"os/user"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -36,6 +38,8 @@ var (
 	flagUpScreenViewOnly bool
 	flagUpScreenPassFile string
 	flagUpScreensListen  string
+	flagUpScreenFiles    string
+	flagScreenFiles      string
 
 	flagScreenListen   string
 	flagScreenWeb      string
@@ -100,6 +104,7 @@ func init() {
 	upCmd.Flags().StringVar(&flagUpScreenXauth, "screen-xauthority", "", "Xauthority file for --screen-display (default: found from the session)")
 	upCmd.Flags().BoolVar(&flagUpScreenViewOnly, "screen-view-only", false, "let peers watch the screen but not control it")
 	upCmd.Flags().StringVar(&flagUpScreenPassFile, "screen-password-file", "", "file holding a password viewers must give (or set "+screenPasswordEnv+")")
+	upCmd.Flags().StringVar(&flagUpScreenFiles, "screen-files", "", `folder for files peers send to the screen (default: the desktop user's Downloads; "off" to refuse)`)
 	upCmd.Flags().StringVar(&flagUpScreensListen, "screens-listen", net.JoinHostPort("127.0.0.1", strconv.Itoa(screen.WebPort)), `loopback address of the local viewer ("off" to disable)`)
 
 	screenServeCmd.Flags().StringVar(&flagScreenListen, "listen", net.JoinHostPort("127.0.0.1", strconv.Itoa(screen.RFBPort)), `address for VNC clients ("off" to disable)`)
@@ -107,6 +112,7 @@ func init() {
 	screenServeCmd.Flags().StringVar(&flagScreenDisplay, "display", "", `X11 display to share, or "test" for a test picture`)
 	screenServeCmd.Flags().StringVar(&flagScreenXauth, "xauthority", "", "Xauthority file for --display")
 	screenServeCmd.Flags().BoolVar(&flagScreenViewOnly, "view-only", false, "let viewers watch but not control")
+	screenServeCmd.Flags().StringVar(&flagScreenFiles, "files", "", `folder for files viewers send (default: the desktop user's Downloads; "off" to refuse)`)
 	screenServeCmd.Flags().StringVar(&flagScreenPassFile, "password-file", "", "file holding the password viewers must give")
 
 	screenCaptureCmd.Flags().StringVarP(&flagScreenOut, "output", "o", "screen.png", `PNG file to write, or "-"`)
@@ -230,6 +236,7 @@ func startMeshScreen(ctx context.Context, meshIP, name string, cache *clientsync
 				webAddr:  net.JoinHostPort(addr.String(), strconv.Itoa(screen.WebPort)),
 				hosts:    []string{addr.String(), name},
 				allow:    meshAllow(cache),
+				files:    flagUpScreenFiles,
 			})
 			if err != nil && ctx.Err() == nil {
 				slog.Warn("screen sharing stopped; retrying", "err", err)
@@ -255,6 +262,7 @@ type shareConfig struct {
 	rfbAddr  string // "" disables
 	webAddr  string // "" disables
 	hosts    []string
+	files    string // folder for received files; "" picks one, "off" refuses
 	allow    func(netip.Addr) (string, bool)
 }
 
@@ -282,15 +290,51 @@ func shareScreen(ctx context.Context, backend screen.Backend, cfg shareConfig) e
 			return err
 		}
 		slog.Info("screen shared", "web", "http://"+ln.Addr().String())
+		dir, owner := filesFolder(backend, cfg.files)
 		gw := screen.NewGateway(screen.GatewayConfig{
 			Host: host, Password: cfg.password, Allow: cfg.allow, Hosts: cfg.hosts, Name: cfg.name,
+			Files: dir, FilesOwner: owner,
 		})
+		if dir != "" {
+			slog.Info("screen accepts files", "folder", dir)
+		}
 		go func() { errc <- gw.Serve(ctx, ln) }()
 	}
 	go func() { errc <- host.Run(ctx) }()
 	err := <-errc
 	cancel()
 	return err
+}
+
+// filesFolder picks where files sent to the screen are saved and who
+// owns them: the Downloads folder of the desktop's user. A service
+// runs as root, so that user is asked of the backend. With no user
+// to give them to, files are refused.
+func filesFolder(backend screen.Backend, flag string) (string, *[2]int) {
+	if flag == "off" {
+		return "", nil
+	}
+	var owner *[2]int
+	home := ""
+	if so, ok := backend.(screen.SessionOwner); ok {
+		if uid, gid, ok := so.Owner(); ok && uid != os.Geteuid() {
+			if u, err := user.LookupId(strconv.Itoa(uid)); err == nil {
+				owner, home = &[2]int{uid, gid}, u.HomeDir
+			}
+		}
+	}
+	if os.Geteuid() != 0 {
+		// Not root: files can only be ours.
+		owner = nil
+		home, _ = os.UserHomeDir()
+	}
+	if flag != "" {
+		return flag, owner
+	}
+	if home == "" {
+		return "", nil
+	}
+	return filepath.Join(home, "Downloads"), owner
 }
 
 // startLocalScreens serves the viewer for this computer's own user
@@ -350,7 +394,7 @@ func runScreenServe(cmd *cobra.Command, _ []string) error {
 	if rfbAddr == "" && webAddr == "" {
 		return errors.New("both --listen and --web are off; nothing to serve")
 	}
-	cfg := shareConfig{password: password, viewOnly: flagScreenViewOnly, rfbAddr: rfbAddr, webAddr: webAddr}
+	cfg := shareConfig{password: password, viewOnly: flagScreenViewOnly, rfbAddr: rfbAddr, webAddr: webAddr, files: flagScreenFiles}
 	cfg.name, _ = os.Hostname()
 	if !isLoopbackListen(rfbAddr) || !isLoopbackListen(webAddr) {
 		if password == "" {
