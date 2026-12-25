@@ -2,7 +2,8 @@
 
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useRef, useState, useTransition } from 'react';
+import { useDialogA11y } from '@/hooks/useDialogA11y';
 import { useTranslations } from 'next-intl';
 import { useCopy } from '@/hooks/useCopy';
 import {
@@ -353,8 +354,14 @@ function SecretRevealModal({ mint, onClose }: { mint: MintedSecret; onClose: () 
   const { copied, failed, copy: copyText } = useCopy();
   const copy = () => void copyText(mint.secret);
 
+  // Focus moves into the dialog and stays there, and the page behind
+  // does not scroll; Esc is left alone, since the secret is shown once.
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialogA11y({ open: true, onClose, panelRef, trapTab: true, closeOnEscape: false });
+
   return (
     <div
+      ref={panelRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="webhook-secret-title"

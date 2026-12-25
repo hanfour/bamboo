@@ -18,8 +18,17 @@ place, and a move that is not listed cannot happen.
 | Viewer sound | off → starting → on | same file (`sound.state`) |
 | ACL draft | none → draft(text, base revision) → stale | `apps/web/src/lib/aclDraft.ts` |
 | Create-and-reveal dialog (new device, invite) | closed → form → submitting → revealed | `apps/web/src/lib/secretDialog.ts`, `hooks/useSecretDialog.ts` |
-| Relay session | registered → ended (`done`, closed once) | `apps/relay/server/server.go` |
+| One server action at a time | idle → running(name) → idle / failed(name) | `apps/web/src/lib/action.ts`, `hooks/useAction.ts` |
+| Device terminal (console) | idle → open → idle / dropped | `apps/web/src/lib/deskTerminal.ts` |
+| Device drawer | settled(url) → asked(intent) → settled | `apps/web/src/components/PeersView.tsx` |
+| Copy button | idle → copied / failed → idle | `apps/web/src/hooks/useCopy.ts` |
+| Who is signed in | signed in / signed out / unknown | `apps/web/src/lib/api.ts` (`fetchMe`) |
+| Relay session (server) | registered → ended (`done`, closed once) | `apps/relay/server/server.go` |
+| Relay session (client) | watching → lost → redialling → watching | `clients/cli/cmd/bamboo/relay_watch.go` |
+| Peer on a relay swap | direct / relayed, kept across sessions | `clients/cli/cmd/bamboo/device_reapplier.go` (`replaceRelay`) |
 | Peer membership | approval × status, one predicate `Peer.InMesh()` | `apps/controller/internal/db/repo/peers.go` |
+| Subnet route | advertised × approved, in effect with both | `apps/controller/internal/handlers/coordinator.go` (`effectiveRoutes`) |
+| Screen sharing | waiting for a desktop → serving (ports bound) → retry | `clients/cli/cmd/bamboo/screen_cmd.go` |
 
 The viewer's machines share `web/machine.js`: a table of moves, a
 refusal (with a console warning) for anything else, and the current
@@ -27,24 +36,48 @@ state written to `<html data-session|library|sound>`. Style sheets,
 the browser check and an agent driving the page read the state there
 instead of inferring it from which elements are visible.
 
-To add a state: add it to the table, handle it where the state is
-rendered, and add a case to the test beside the reducer. The compiler
-(TypeScript) or the table (viewer) refuses what was forgotten.
+In the console the machines are pure reducers in `src/lib`, each with a
+test beside it, and a thin hook in `src/hooks`. They do not use
+`useTransition`'s pending flag: Next's bundled React and the React the
+tests run on treat an async transition differently, so a state built on
+that flag cannot be asserted in a test.
+
+To add a state: add it to the table or the union, handle it where the
+state is rendered, and add a case to the test beside the reducer. The
+compiler (TypeScript) or the table (viewer) refuses what was forgotten.
 
 ## Fixed where wrong, shape unchanged
 
 - **Watch stream** (`clients/cli/internal/sync/daemon.go`): "opened" was
   treated as "working", so a controller that refused the device at the
   first read was asked again without a wait. Every reconnect now waits,
-  and the wait starts over only after an event has arrived.
+  and the wait starts over only after an event has arrived. A reopened
+  stream refreshes the peer list (events lost in the gap, a removal
+  among them, were never learned), and so does news that this device
+  was approved.
 - **Desk connection** (`clients/cli/internal/sync/operate.go`): the
   reconnect wait only grew. It starts over after a connection that
   lasted a minute.
+- **Session token** (`clients/cli/cmd/bamboo/heartbeat.go`): the refresh
+  was triggered by the text "401" in an error; it is the status now. A
+  403 or 404 is said once, with what to do.
+- **Relay client** (`clients/core/relay/client.go`): reports its end
+  (`Done`) and pings the relay, so a connection that died silently ends
+  the session.
+- **Public endpoint** (`up.go`): discovery is tried three times while
+  nothing is known, since start-up is the only moment it can work.
 - **Peer deletion** (`apps/controller/internal/server/api.go`): said
   nothing to connected devices; it now publishes the same removal that
   disabling does.
-- **Ingress token**: issue and per-request check compared approval but
-  not `disabled`; both use `InMesh()`.
+- **Ingress token** and **Register**: compared approval but not
+  `disabled`; a disabled device kept a working ingress token and was
+  still given the peer list. Both use `InMesh()`.
+- **Desk terminal hub** (`operate/hub.go`): a start the device refused
+  left an entry that looked like an open session.
+- **Console**: `error.tsx` and `loading.tsx`; a failed read is no longer
+  shown as "nothing here" (`/ingress`) or "signed out" (`/me`); the
+  relays page keeps refreshing through an error (`AutoRefresh`); the
+  device drawer's error stays in view; the secret dialogs trap focus.
 
 ## Known, not changed here
 
@@ -53,50 +86,42 @@ change starts from the list and not from a re-audit.
 
 Clients and controller:
 
-- The CLI's peer cache is not refreshed after a reconnect, and the
-  controller sends no snapshot on subscribe: events lost in a gap stay
-  lost until the next policy change. Needs a protocol decision
-  (snapshot on subscribe, or refresh on reconnect).
-- A device approved while its policy revision is 0 does not learn of
-  its peers until restart; the CLI has no "waiting for approval" state.
-- Relay lifecycle in the CLI (`up.go`, `relay_transition.go`,
-  `device_reapplier.go`): a dead relay connection is not noticed, a
-  relay swap moves direct peers onto the relay, peers that join later
-  get no fallback. The rollback order there is delicate; fix one case
-  at a time with a test each.
-- Session token (`peer_session.go`, `heartbeat.go`): refresh is
-  triggered by the text "401" in an error; 403/404 have no end state.
-- Desk terminal hub (`operate/hub.go`): a start the device refuses
-  leaves an entry that looks running.
-- Screen sharing loop (`screen_cmd.go`): reports "sharing" before the
-  ports are bound.
-- `endpointCache`: one failed STUN at start-up means the public
-  endpoint is never learned once WireGuard holds the port.
-- Advertised routes: dropping `--advertise-routes` sends nothing, so
-  the old routes stay approved.
+- The controller sends no snapshot when a watch stream opens. The
+  client now refreshes after reopening, which leaves a short window
+  between its refresh and the server's subscribe; a snapshot on
+  subscribe would close it and needs a protocol change.
+- The CLI has no visible "waiting for approval" state; it now picks up
+  its peers when approved, but `bamboo status` does not say it waits.
+- Peers that join after start-up get no relay proxy until the next
+  relay session is opened.
+- The REST register response carries no relay list; without
+  `BAMBOO_RELAY_URL` a CLI has no relay until the first relays event.
+- Desk terminal hub: a start that times out (neither accepted nor
+  refused) keeps its entry until the next start replaces it.
+- A NAT change while the tunnel is up is not noticed: WireGuard holds
+  the port STUN would need.
 - `status` and `approval_status` are still compared as string literals
-  in about twenty other places. Replace them with the constants and
-  `InMesh()` as each is touched; the Register self-check and the policy
-  simulator ignore `disabled` and need a decision, not a rename.
+  in about twenty other places; replace them with the constants and
+  `InMesh()` as each is touched. The policy simulator includes disabled
+  peers, which may be intended.
+- An online peer that stops reporting decays to offline only where the
+  WireGuard reporter runs.
 
 Admin console (`apps/web`):
 
-- About twenty `useTransition` + `error` call sites. `error.tsx` now
-  catches a request that throws; a shared `useAction` that records
-  which action is running would remove the remaining "two buttons share
-  one pending flag" cases (PendingPeersList, PeerRowMenu, WebhooksView).
-- PeerDrawer: nine writers share one error slot; inline editors do not
-  reseed their draft; the drawer opens only after a server round trip.
-- DeviceDesk terminal: a dropped stream keeps the session id, so the
-  panel is stuck until the drawer is reopened; closing the drawer
-  leaves the remote shell running.
-- Nine hand-written inline "confirm, then delete" machines and six
-  copy-to-clipboard implementations with three behaviours.
-- Failed reads shown as empty: `/me`, presence, route conflicts.
-- Relative times rendered in client components differ between server
-  and browser (hydration mismatch); the full message file is sent to
-  every page; `qrcode.react` and the peer drawer load before they are
-  needed.
+- About eighteen `useTransition` + `error` call sites remain (PeerDrawer
+  fields, WebhooksView, APITokensView, IngressView, UsersTable,
+  PreAuthKeyTable, InvitationsTable). `error.tsx` catches a request that
+  throws; moving them to `useAction` is mechanical and wants a
+  characterisation test per component first.
+- Nine hand-written inline "confirm, then delete" machines that differ
+  after a failure.
+- PeerDrawer: two quick route approvals can lose one (accepted in a
+  code comment); the tags editor leaves edit mode before saving.
+- DeviceDesk: one pending flag still covers message, upload, download
+  and terminal.
+- The full message file is sent to every page; the peer drawer's code
+  loads with the devices page.
 
 Left alone on purpose: invitations and pre-auth keys (guarded in SQL),
 the ingress poller, the peer-refresh coalescer, `CandidateRotator`

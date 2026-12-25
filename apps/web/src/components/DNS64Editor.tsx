@@ -43,6 +43,9 @@ export function DNS64Editor({
         <input
           type="checkbox"
           checked={enabled}
+          // Locked while saving: an edit made then would be on screen
+          // under "Saved" without having been sent.
+          disabled={pending}
           onChange={(e) => {
             setEnabled(e.target.checked);
             setResult(null);
@@ -61,6 +64,9 @@ export function DNS64Editor({
           id="nat64-prefix"
           type="text"
           value={prefix}
+          // Locked while saving: an edit made then would be on screen
+          // under "Saved" without having been sent.
+          disabled={pending}
           onChange={(e) => {
             setPrefix(e.target.value);
             setResult(null);
