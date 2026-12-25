@@ -159,7 +159,7 @@ function Dashboard({
  <ol className="mt-3 space-y-3">
  {s.busiest.map((b) => (
  <li key={b.id}>
- <Link href={{ pathname: '/peers', query: { selected: b.id } }} className="group block">
+ <Link href={{ pathname: '/peers', query: { selected: b.id } }} className="group -my-1.5 block py-1.5">
  <span className="flex items-baseline justify-between gap-3 text-sm">
  <span className="truncate text-bamboo-50 group-hover:underline group-hover:underline-offset-4">{b.hostname}</span>
  <span className="shrink-0 font-mono text-xs tabular-nums text-quiet">{formatBytes(b.bytes)}</span>

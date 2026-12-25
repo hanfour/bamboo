@@ -5,6 +5,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { redirect } from '@/i18n/routing';
 import { fetchMe } from '@/lib/api';
 import { controllerPublicUrl } from '@/lib/publicUrl';
+import { BrandMark } from '@/components/BrandMark';
 
 
 // The sign-in page. It stands alone: ChromeShell drops the sidebar on
@@ -26,10 +27,7 @@ export default async function LoginPage({ params }: { params: Promise<{ locale: 
  <div className="mx-auto grid min-h-[calc(100vh-4rem)] max-w-5xl items-center gap-10 lg:grid-cols-[1.1fr_1fr]">
  <section>
  <div className="flex items-center gap-2 text-[17px] font-semibold leading-none tracking-tight text-bamboo-50">
- <svg viewBox="0 0 20 20" className="h-5 w-5 text-accent" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden>
- <path d="M7 17v-6M7 7V3" />
- <path d="M13 17V9M13 5V3" opacity=".6" />
- </svg>
+ <BrandMark />
  bamboo
  </div>
  <h1 className="mt-8 max-w-md text-3xl font-medium leading-tight tracking-tight text-bamboo-50">{t('headline')}</h1>

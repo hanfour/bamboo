@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl';
 import { Link, usePathname } from '@/i18n/routing';
 import { isActiveSection } from '@/lib/nav';
 import { useDrawer } from './ChromeShell';
+import { BrandMark } from './BrandMark';
 
 // Sidebar is the persistent left rail on lg+ and a slide-in drawer below.
 //
@@ -68,12 +69,7 @@ export function Sidebar({ footer }: { footer?: ReactNode }) {
  href="/"
  className="mb-4 flex items-center gap-2 px-2.5 text-[17px] font-semibold leading-none tracking-tight text-bamboo-50"
  >
- {/* The mark: two bamboo stalks, jointed. Same strokes as the
- Screens viewer's icon, so the two read as one product. */}
- <svg viewBox="0 0 20 20" className="h-5 w-5 text-accent" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden>
- <path d="M7 17v-6M7 7V3" />
- <path d="M13 17V9M13 5V3" opacity=".6" />
- </svg>
+ <BrandMark />
  bamboo
  </Link>
  <nav className="min-h-0 flex-1 space-y-5 overflow-y-auto">

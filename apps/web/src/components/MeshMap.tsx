@@ -32,7 +32,7 @@ export function MeshMap({ layout, online, total }: { layout: MeshMapLayout; onli
             {online}
             <tspan className="fill-quiet text-[13px]"> / {total}</tspan>
           </text>
-          <text x={cx} y={cy + 16} textAnchor="middle" className="fill-quiet text-[11px]">
+          <text x={cx} y={cy + 16} textAnchor="middle" className="fill-quiet text-[12px]">
             {t('hub')}
           </text>
           {nodes.map((n) => (
@@ -120,8 +120,9 @@ function Device({ n, cx, cy, title }: { n: MapNode; cx: number; cy: number; titl
   return (
     <Link href={{ pathname: '/peers', query: { selected: n.id } }} className="group outline-none">
       <title>{[n.label, title, ...n.routes].join(' · ')}</title>
-      {/* A press area the size of a finger round a 6-pixel dot. */}
-      <circle cx={n.x} cy={n.y} r="22" className="fill-transparent" />
+      {/* A press area the size of a finger round a 6-pixel dot — still
+ 44 pixels across when a phone draws the map at three quarters. */}
+      <circle cx={n.x} cy={n.y} r="29" className="fill-transparent" />
       {n.routes.length > 0 && (
         <rect x={n.x - 9} y={n.y - 9} width="18" height="18" rx="2" transform={`rotate(45 ${n.x} ${n.y})`} className="fill-none stroke-bamboo-50" strokeWidth="1.2" />
       )}

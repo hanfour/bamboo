@@ -34,7 +34,7 @@ export function ActivityFeed({ events, names = {} }: { events: ActivityEvent[]; 
  <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs text-quiet">
  <span>{actorLabel(t, e)}</span>
  {e.resourceType === 'peer' && e.resourceId && names[e.resourceId] ? (
- <Link href={{ pathname: '/peers', query: { selected: e.resourceId } }} className="rounded bg-ink-800 px-1.5 py-0.5 text-xs text-bamboo-100 hover:text-bamboo-50 hover:underline hover:underline-offset-4">
+ <Link href={{ pathname: '/peers', query: { selected: e.resourceId } }} className="relative rounded bg-ink-800 px-1.5 py-0.5 text-xs text-bamboo-100 after:absolute after:-inset-x-1 after:-inset-y-2.5 hover:text-bamboo-50 hover:underline hover:underline-offset-4">
  {names[e.resourceId]}
  </Link>
  ) : (
