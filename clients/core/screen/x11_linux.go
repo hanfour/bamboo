@@ -5,6 +5,7 @@
 package screen
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -81,26 +82,83 @@ type x11 struct {
 	once   sync.Once
 }
 
-// OpenDisplay opens an X11 display for sharing. An empty display
-// means "find the local desktop": $DISPLAY when set, otherwise the
-// first X server found on this machine. xauthority may be empty.
+// OpenDisplay opens a display for sharing. An empty display means
+// "find the local desktop": an X server, or a Wayland compositor
+// built on wlroots. A name such as ":0" is an X11 display, with
+// xauthority as its cookie file, which may be empty. "wayland" is
+// the first Wayland compositor found, and "wayland:NAME" the one
+// whose socket has that name or path.
 func OpenDisplay(display, xauthority string) (Backend, error) {
-	if display == "" {
-		found, err := findDisplays()
-		if err != nil {
-			return nil, err
-		}
-		var last error
-		for _, d := range found {
-			b, err := openX11(d.display, d.xauthority)
-			if err == nil {
-				return b, nil
-			}
-			last = err
-		}
-		return nil, fmt.Errorf("%w: %v", ErrNoDisplay, last)
+	if display == "wayland" {
+		return openWayland("")
 	}
-	return openX11(display, xauthority)
+	if target, ok := strings.CutPrefix(display, "wayland:"); ok {
+		return openWayland(target)
+	}
+	if display != "" {
+		return openX11(display, xauthority)
+	}
+
+	// Started from inside a Wayland session, that session is the
+	// one meant. Its X server shows only the X11 applications.
+	inWayland := os.Getenv("WAYLAND_DISPLAY") != ""
+	var wlErr error
+	tryWayland := func() Backend {
+		b, err := openWayland("")
+		if err != nil {
+			wlErr = err
+			return nil
+		}
+		return b
+	}
+	if inWayland {
+		if b := tryWayland(); b != nil {
+			return b, nil
+		}
+	}
+	var x11Err error
+	for _, d := range findDisplays(!inWayland) {
+		b, err := openX11(d.display, d.xauthority)
+		if err != nil {
+			x11Err = err
+			continue
+		}
+		if isXwayland(b) {
+			_ = b.Close()
+			continue
+		}
+		return b, nil
+	}
+	if !inWayland {
+		if b := tryWayland(); b != nil {
+			return b, nil
+		}
+	}
+	switch {
+	case !errors.Is(wlErr, errNoWayland) && x11Err != nil:
+		return nil, fmt.Errorf("%w (X11: %v)", wlErr, x11Err)
+	case !errors.Is(wlErr, errNoWayland):
+		// A compositor is there and cannot be shared; say why.
+		return nil, wlErr
+	case x11Err != nil:
+		return nil, fmt.Errorf("%w: %v", ErrNoDisplay, x11Err)
+	}
+	return nil, fmt.Errorf("%w: no X server or Wayland compositor is running", ErrNoDisplay)
+}
+
+// isXwayland reports whether b is the X server a Wayland compositor
+// runs for its X11 applications. Such a server shows only those
+// applications, on an otherwise black screen. The processes of the
+// session usually give it away through their environment; asking the
+// server also covers a session whose processes cannot be read.
+func isXwayland(b Backend) bool {
+	x, ok := b.(*x11)
+	if !ok {
+		return false
+	}
+	const name = "XWAYLAND"
+	reply, err := xproto.QueryExtension(x.conn, uint16(len(name)), name).Reply()
+	return err == nil && reply.Present
 }
 
 var quietXGB sync.Once
@@ -780,38 +838,31 @@ type foundDisplay struct {
 }
 
 // findDisplays lists the X servers on this machine, the one named by
-// the environment first. A service started by systemd has no DISPLAY
-// of its own, so the cookie file is taken from a process that is
-// already part of the desktop session.
-func findDisplays() ([]foundDisplay, error) {
+// the environment first when fromEnv is set. A service started by
+// systemd has no DISPLAY of its own, so the cookie file is taken
+// from a process that is already part of the desktop session. An X
+// server inside a Wayland session is left out: it shows only the X11
+// applications, on an otherwise black screen.
+func findDisplays(fromEnv bool) []foundDisplay {
 	var out []foundDisplay
-	if d := os.Getenv("DISPLAY"); d != "" {
-		out = append(out, foundDisplay{display: d, xauthority: os.Getenv("XAUTHORITY")})
+	own := os.Getenv("DISPLAY")
+	if own != "" && fromEnv {
+		out = append(out, foundDisplay{display: own, xauthority: os.Getenv("XAUTHORITY")})
 	}
 	sockets, _ := filepath.Glob("/tmp/.X11-unix/X*")
 	sort.Strings(sockets)
-	wayland := false
 	for _, s := range sockets {
 		d := ":" + strings.TrimPrefix(filepath.Base(s), "X")
-		if len(out) > 0 && out[0].display == d {
+		if d == own {
 			continue
 		}
 		xauth, isWayland := sessionEnv(d)
-		wayland = wayland || isWayland
 		if isWayland {
-			// An X server inside a Wayland session shows only the
-			// X11 applications, on an otherwise black screen.
 			continue
 		}
 		out = append(out, foundDisplay{display: d, xauthority: xauth})
 	}
-	if len(out) == 0 {
-		if wayland {
-			return nil, fmt.Errorf("%w: this desktop runs on Wayland; log in with an Xorg session to share it", ErrNoDisplay)
-		}
-		return nil, fmt.Errorf("%w: no X server is running", ErrNoDisplay)
-	}
-	return out, nil
+	return out
 }
 
 // sessionEnv looks through the processes this user may inspect for

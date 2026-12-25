@@ -134,7 +134,9 @@ Without a mesh:
 ./bin/bamboo screen capture 100.64.0.7 -o shot.png
 ```
 
-Limits: X11 only on the sharing side (no Wayland yet), no audio. Design and
+Limits: the sharing side needs X11 or a wlroots Wayland compositor such as
+sway or Hyprland (`--screen-display wayland` picks Wayland explicitly; GNOME
+and KDE on Wayland are not supported yet), no audio. Design and
 details: [`docs/design/2026-12-25-screens.md`](../../docs/design/2026-12-25-screens.md).
 
 ## Why root?
