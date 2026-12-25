@@ -297,6 +297,21 @@ func runUp(cmd *cobra.Command, _ []string) error {
 			slog.Info("region hint: using controller-inferred", "region", regionHint)
 		}
 	}
+	// wireRelay lets a relay session accept relayed packets from any
+	// peer the controller currently lists for this device, including
+	// ones that joined after the session was opened.
+	wireRelay := func(c *relay.Client) {
+		c.SetAdmit(func(key [relay.PubKeyLen]byte) bool {
+			want := base64.StdEncoding.EncodeToString(key[:])
+			_, peers := cache.Snapshot()
+			for _, p := range peers {
+				if p.GetWireguardPublicKey() == want {
+					return true
+				}
+			}
+			return false
+		})
+	}
 	// switchRelay opens a session at newURL and moves the device onto
 	// it. It is how the relay changes after start-up, whatever the
 	// reason: the controller prefers another relay, or the connection
@@ -331,7 +346,8 @@ func runUp(cmd *cobra.Command, _ []string) error {
 		relaySess.client = newClient
 		relaySess.url = newURL
 		relaySess.mu.Unlock()
-		go clientsync.RunRelayFallback(fallbackCtx, dev, reapply.bound(), newProxies, time.Now())
+		wireRelay(newClient)
+		go clientsync.RunRelayFallback(fallbackCtx, dev, reapply.bound(), relayResolver(newClient), time.Now())
 		if oldClient != nil {
 			_ = oldClient.Close()
 		}
@@ -385,7 +401,8 @@ func runUp(cmd *cobra.Command, _ []string) error {
 		relaySess.mu.Lock()
 		relaySess.fallbackCancel = fallbackCancel
 		relaySess.mu.Unlock()
-		go clientsync.RunRelayFallback(fallbackCtx, dev, reapply.bound(), relayProxies, time.Now())
+		wireRelay(relayClient)
+		go clientsync.RunRelayFallback(fallbackCtx, dev, reapply.bound(), relayResolver(relayClient), time.Now())
 	}
 
 	// A relay session does not reconnect by itself. Without this a
@@ -644,6 +661,24 @@ func pickFreeUDPPort() (uint16, error) {
 // §4 P2 stage 4b RelaysChanged handler can compare "what we're on
 // now" vs "what the picker would prefer now" without re-deriving
 // the chosen URL from the relay.Client (which doesn't store it).
+// relayResolver answers the fallback monitor from a live relay session:
+// asking for a peer opens its proxy if there is none yet. That is what
+// lets a peer that joined after start-up fall back to the relay.
+func relayResolver(c *relay.Client) clientsync.RelayResolver {
+	return clientsync.RelayResolverFunc(func(publicKey string) (string, bool) {
+		key, err := decodePubKey(publicKey)
+		if err != nil {
+			return "", false
+		}
+		addr, err := c.AddPeer(key)
+		if err != nil {
+			slog.Warn("relay proxy for peer", "err", err)
+			return "", false
+		}
+		return addr, true
+	})
+}
+
 func maybeOpenRelay(ctx context.Context, resp *bamboov1.RegisterResponse, priv wg.PrivateKey, session *peerSession, wgPort uint16) (*relay.Client, clientsync.PeerRelayMap, string, error) {
 	relayURL := os.Getenv("BAMBOO_RELAY_URL")
 	if relayURL == "" {

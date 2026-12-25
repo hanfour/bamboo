@@ -75,8 +75,6 @@ not probed, so it closes as it would have.
 - The list API filters after reading the tenant's devices; it bounds
   the response, not the query. The console still loads the whole list,
   because its counts, map and summary need it.
-- The relayed path is covered by unit tests on WireGuard state, not by
-  a run through a real relay.
 
 ## How it was checked
 
@@ -87,7 +85,29 @@ tenant; 4 MB sent through the tunnel. The controller then served one
 link, reported by both ends: direct, 1 ms, the handshake time and the
 byte counts WireGuard showed.
 
-That run found three faults, fixed with it:
+A second run took away the route between the namespaces, so the two
+could only meet through a real relay, and started the second device 20
+seconds after the first. After the fix below they connected through
+the relay; the controller served the link as `relay` from both ends,
+and 114 downloads in a row went through it. (Three of the first 15
+failed, right after the test's HTTP server was started; none after.
+The cause was not established.)
+
+The runs found five faults, fixed with them:
+
+- **A peer that joined after a device started never got a relay
+  fallback on that device.** The device's table of relay proxies was
+  built once, at start; the fallback monitor ended if it was empty;
+  and a relayed packet from a peer without a proxy was dropped. So of
+  two devices that cannot reach each other directly, the earlier one
+  never switched, and they never connected. The monitor now asks the
+  live relay session, which opens a proxy on demand; every peer gets
+  its own wait for a direct handshake from when it is first seen; and
+  a relayed packet from a peer the controller lists opens its proxy at
+  once, so one end's decision is enough.
+- **A peer announced by an event got only its IPv4 address** as
+  allowed, so IPv6 to a later-joined peer went nowhere until the next
+  full refresh.
 
 - **Two first requests for a new tenant** raced; the loser got a 500.
   `GetOrCreate` now reads the row the winner made.

@@ -51,6 +51,9 @@ type Client struct {
 
 	mu    sync.Mutex
 	peers map[[PubKeyLen]byte]*peerSocket
+	// admit decides whether a relayed packet from a peer without a
+	// proxy may open one; nil refuses. See SetAdmit.
+	admit func([PubKeyLen]byte) bool
 
 	stop context.CancelFunc
 	done chan struct{}
@@ -170,6 +173,15 @@ func (c *Client) probeLoop(ctx context.Context, every, timeout time.Duration) {
 	}
 }
 
+// SetAdmit installs the test for peers this client has no proxy for
+// yet: a packet relayed from such a peer opens one if admit says the
+// peer is known. With no test (the default) such packets are dropped.
+func (c *Client) SetAdmit(admit func(peerPubKey [PubKeyLen]byte) bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.admit = admit
+}
+
 // AddPeer ensures a localhost UDP socket exists for peerPubKey and
 // returns the host:port string the WireGuard config should use as the
 // peer's Endpoint. Idempotent.
@@ -248,11 +260,28 @@ func (c *Client) readLoop(ctx context.Context) {
 
 			c.mu.Lock()
 			ps := c.peers[srcKey]
+			admit := c.admit
 			c.mu.Unlock()
 			if ps == nil {
-				// Peer not registered locally — drop. WG would have
-				// no place to deliver it anyway.
-				continue
+				// The other end fell back to the relay before this
+				// one did. If it is a peer this device knows, open
+				// its proxy now: WireGuard authenticates the packet
+				// and answers the way it came. Without this the two
+				// stay deaf to each other until this end gives up on
+				// the direct path too. An unknown sender is dropped.
+				if admit == nil || !admit(srcKey) {
+					continue
+				}
+				if _, err := c.AddPeer(srcKey); err != nil {
+					c.log.Debug("open proxy for inbound peer", "err", err)
+					continue
+				}
+				c.mu.Lock()
+				ps = c.peers[srcKey]
+				c.mu.Unlock()
+				if ps == nil {
+					continue
+				}
 			}
 			if _, err := ps.conn.WriteToUDP(body, c.wgListenUDP); err != nil {
 				c.log.Debug("write to wg", "err", err)
