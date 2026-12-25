@@ -239,12 +239,7 @@ func (h *Hub) Call(ctx context.Context, peerID string, f Frame) (Result, error) 
 	if !sent {
 		h.forget(peerID, f.OpID)
 		if f.Kind == KindPTYStart {
-			h.mu.Lock()
-			if s := h.pty[peerID]; s != nil && s.opID == f.OpID {
-				s.finish(h, peerID, EndFailed, -1)
-				delete(h.pty, peerID)
-			}
-			h.mu.Unlock()
+			h.dropPTY(peerID, f.OpID)
 		}
 		if err := ctx.Err(); err != nil {
 			return Result{}, err
@@ -270,6 +265,13 @@ func (h *Hub) Call(ctx context.Context, peerID string, f Frame) (Result, error) 
 		}
 		if res.OpID == "" {
 			res.OpID = f.OpID
+		}
+		// The terminal is entered in the table before the device is
+		// asked, so that early output has somewhere to go. A device
+		// that then refuses has no terminal: take the entry out, or it
+		// stays as a session that looks open and never ends.
+		if f.Kind == KindPTYStart && !res.OK {
+			h.dropPTY(peerID, f.OpID)
 		}
 		return res, nil
 	case <-done:
@@ -397,6 +399,18 @@ func (h *Hub) finishPTYLocked(peerID, opID, reason string, exit int) {
 		return
 	}
 	s.finish(h, peerID, reason, exit)
+}
+
+// dropPTY ends and removes the terminal opID if it is still the
+// device's current one: its start never reached the device, or the
+// device refused it.
+func (h *Hub) dropPTY(peerID, opID string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if s := h.pty[peerID]; s != nil && s.opID == opID {
+		s.finish(h, peerID, EndFailed, -1)
+		delete(h.pty, peerID)
+	}
 }
 
 func (h *Hub) forget(peerID, opID string) {
