@@ -5,6 +5,7 @@
 import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { Link, usePathname } from '@/i18n/routing';
+import { isActiveSection } from '@/lib/nav';
 import { useDrawer } from './ChromeShell';
 
 // Sidebar is the persistent left rail on lg+ and a slide-in drawer below.
@@ -75,7 +76,7 @@ export function Sidebar({ footer }: { footer?: ReactNode }) {
  {g.label && <div className="px-2.5 pb-1.5 text-xs text-quiet">{g.label}</div>}
  <ul className="space-y-0.5">
  {g.items.map((it) => {
- const active = isActive(pathname, it.href);
+ const active = isActiveSection(pathname, it.href);
  return (
  <li key={it.href}>
  <Link
@@ -106,13 +107,6 @@ export function Sidebar({ footer }: { footer?: ReactNode }) {
  );
 }
 
-function isActive(pathname: string, href: string): boolean {
- if (href === '/') return pathname === '/';
- // Treat /peers/anything as the peers entry being active. Same for
- // /preauth-keys and /acl. Keeps the active pill stable across
- // sub-routes and search-param-only navigations.
- return pathname === href || pathname.startsWith(href + '/');
-}
 
 // Outlined icons (stroke-only, 1.5px). Sized via h-5 w-5 inline so the
 // active/inactive color comes from currentColor on the wrapping <span>.

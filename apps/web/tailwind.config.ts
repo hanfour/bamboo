@@ -74,6 +74,11 @@ const config: Config = {
       // `font-light tracking-tight`. CJK descenders need a hair
       // more room than Latin-only would suggest.
       fontSize: {
+        // Line heights from the type scale: 12/20, 14/22, 16/26. Tailwind's
+        // defaults (12/16, 14/20) are tighter than 1.5x.
+        xs: ['0.75rem', { lineHeight: '1.25rem' }],
+        sm: ['0.875rem', { lineHeight: '1.375rem' }],
+        base: ['1rem', { lineHeight: '1.625rem' }],
         '5xl': ['3rem', { lineHeight: '1.1' }],
         '6xl': ['3.75rem', { lineHeight: '1.05' }],
       },

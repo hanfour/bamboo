@@ -20,7 +20,7 @@ export default function PageError({ error, reset }: { error: Error & { digest?: 
     <div role="alert" className="mx-auto flex max-w-md flex-col items-center px-6 py-20 text-center">
       <h1 className="text-lg font-medium text-bamboo-50">{t('errorTitle')}</h1>
       <p className="mt-2 text-[13px] leading-5 text-quiet">{t('errorText')}</p>
-      {error.digest && <p className="mt-2 font-mono text-[11px] text-quiet">{error.digest}</p>}
+      {error.digest && <p className="mt-2 font-mono text-xs text-quiet">{error.digest}</p>}
       <button
         type="button"
         onClick={reset}

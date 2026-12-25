@@ -244,7 +244,7 @@ function ResultView({
 
  <CopyableField label={t('tokenLabel')} value={token} mono secret />
 
- <p className="font-mono text-[11px] text-quiet">{expiresAt}</p>
+ <p className="font-mono text-xs text-quiet">{expiresAt}</p>
 
  {/* Redeem-flow warning is now informational rather than a
  blocker — accept-flow shipped in #85. Kept the copy until

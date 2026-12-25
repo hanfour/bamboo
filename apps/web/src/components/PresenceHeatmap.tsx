@@ -94,7 +94,7 @@ export function PresenceHeatmap({
         <div
           role="tablist"
           aria-label={t('title')}
-          className="flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-[#777]/15 p-1"
+          className="flex max-w-full items-center gap-2 overflow-x-auto rounded-full bg-[#777]/15 p-1"
         >
           {[{ id: 'all', hostname: t('all') }, ...tabs].map((tab) => (
             <button

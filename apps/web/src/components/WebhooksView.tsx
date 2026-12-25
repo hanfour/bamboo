@@ -240,7 +240,7 @@ function WebhookRow({
           <div className="flex items-baseline gap-2">
             <code className="break-all font-mono text-sm text-bamboo-50">{hook.url}</code>
             {!hook.active && (
-              <span className="rounded bg-ink-800 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-quiet">
+              <span className="rounded bg-ink-800 px-1.5 py-0.5 text-xs font-medium uppercase tracking-wide text-quiet">
                 {t('inactiveBadge')}
               </span>
             )}

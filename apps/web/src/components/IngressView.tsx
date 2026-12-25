@@ -104,8 +104,8 @@ function ServiceRow({ service: s, readiness, isAdmin, onError }: { service: Ingr
       <td className="px-3 py-2 font-mono">{s.targetPort}</td>
       <td className="px-3 py-2">
         <span className={`inline-flex rounded-full border px-2 py-0.5 text-xs font-medium ${stateTone[state]}`}>{t(`state.${state}`)}</span>
-        {s.aclRule && <div className="mt-1 font-mono text-[11px] text-quiet" title={t('generatedRule')}>{s.aclRule}</div>}
-        {s.live && readiness !== 'ready' && <p className="mt-1 text-[11px] text-amber-400">{t(`readiness.${readiness}`)}</p>}
+        {s.aclRule && <div className="mt-1 font-mono text-xs text-quiet" title={t('generatedRule')}>{s.aclRule}</div>}
+        {s.live && readiness !== 'ready' && <p className="mt-1 text-xs text-amber-400">{t(`readiness.${readiness}`)}</p>}
       </td>
       <td className="space-x-2 px-3 py-2 whitespace-nowrap">
         {isAdmin && !s.approved && (
@@ -274,7 +274,7 @@ function Field({ id, label, hint, children }: { id: string; label: string; hint?
     <div className="space-y-1">
       <label htmlFor={id} className="block text-xs text-quiet">{label}</label>
       {children}
-      {hint && <p className="text-[11px] text-quiet">{hint}</p>}
+      {hint && <p className="text-xs text-quiet">{hint}</p>}
     </div>
   );
 }

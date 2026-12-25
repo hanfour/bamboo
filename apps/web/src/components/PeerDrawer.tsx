@@ -734,7 +734,7 @@ function RouteApprovalRow({
  {pending && <span className="text-xs text-quiet">{t('inline.working')}</span>}
  </label>
  {hasConflicts && (
- <ul className="mt-1.5 space-y-0.5 pl-7 text-[11px] text-amber-200/80">
+ <ul className="mt-1.5 space-y-0.5 pl-7 text-xs text-amber-200/80">
  {conflicts.map((c) => (
  <li key={`${c.otherPeerId}:${c.otherCidr}:${c.kind}`}>
  {t(`routeConflicts.kind.${c.kind}` as never, {

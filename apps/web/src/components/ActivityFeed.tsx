@@ -43,7 +43,7 @@ function ResourcePill({ type, id }: { type: string; id?: string }) {
  // with the action label above.
  const short = id ? id.slice(0, 8) : '';
  return (
- <span className="rounded bg-ink-800 px-1.5 py-0.5 font-mono text-[10px] text-bamboo-100/80">
+ <span className="rounded bg-ink-800 px-1.5 py-0.5 font-mono text-xs text-bamboo-100/80">
  {type}
  {short && <span className="ml-0.5 opacity-70">/{short}</span>}
  </span>

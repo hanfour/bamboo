@@ -133,7 +133,7 @@ function TabBar({
           >
             {it.label}
             {it.badge && (
-              <span className="ml-2 rounded bg-bamboo-300/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-bamboo-300">
+              <span className="ml-2 rounded bg-bamboo-300/15 px-1.5 py-0.5 text-xs font-medium uppercase tracking-wide text-bamboo-300">
                 {it.badge}
               </span>
             )}
@@ -530,7 +530,7 @@ function VersionsTab({
                       r{r.revision}
                     </span>
                     {isCurrent && (
-                      <span className="rounded bg-bamboo-300/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-bamboo-300">
+                      <span className="rounded bg-bamboo-300/15 px-1.5 py-0.5 text-xs font-medium uppercase tracking-wide text-bamboo-300">
                         {t('current')}
                       </span>
                     )}
@@ -578,7 +578,7 @@ function VersionsTab({
                 </div>
               </div>
               {isSourceOpen && (
-                <pre className="overflow-x-auto rounded-lg p-3 font-mono text-[11px] leading-relaxed text-bamboo-100 bg-ink-900">
+                <pre className="overflow-x-auto rounded-lg p-3 font-mono text-xs leading-relaxed text-bamboo-100 bg-ink-900">
                   <code>{r.hclSource}</code>
                 </pre>
               )}
@@ -634,8 +634,8 @@ function DiffView({
     );
   }
   return (
-    <div className="overflow-hidden rounded-lg font-mono text-[11px] leading-relaxed bg-ink-900">
-      <div className="grid grid-cols-2 divide-x divide-ink-800 border-b border-ink-800 bg-ink-900/60 text-[10px] uppercase tracking-wide text-quiet">
+    <div className="overflow-hidden rounded-lg font-mono text-xs leading-relaxed bg-ink-900">
+      <div className="grid grid-cols-2 divide-x divide-ink-800 border-b border-ink-800 bg-ink-900/60 text-xs uppercase tracking-wide text-quiet">
         <div className="px-3 py-1.5">{oldLabel}</div>
         <div className="px-3 py-1.5">{newLabel}</div>
       </div>
@@ -686,12 +686,12 @@ function DiffCell({ side, row }: { side: 'old' | 'new'; row: DiffRow }) {
     <div className={`flex items-baseline gap-2 px-3 ${bg}`}>
       <span
         aria-hidden="true"
-        className="select-none text-[10px] text-quiet tabular-nums w-6 text-right"
+        className="select-none text-xs text-quiet tabular-nums w-6 text-right"
       >
         {lineNo ?? ''}
       </span>
-      <span className="select-none text-[10px] text-quiet w-3">{prefix}</span>
-      <pre className="flex-1 whitespace-pre-wrap break-words text-[11px] leading-relaxed">
+      <span className="select-none text-xs text-quiet w-3">{prefix}</span>
+      <pre className="flex-1 whitespace-pre-wrap break-words text-xs leading-relaxed">
         {text || ' '}
       </pre>
     </div>
@@ -835,7 +835,7 @@ function ExampleCard({
           </button>
         </div>
       </header>
-      <pre className="overflow-x-auto rounded-lg p-3 font-mono text-[11px] leading-relaxed text-bamboo-100 bg-ink-900">
+      <pre className="overflow-x-auto rounded-lg p-3 font-mono text-xs leading-relaxed text-bamboo-100 bg-ink-900">
         <code>{code}</code>
       </pre>
     </article>

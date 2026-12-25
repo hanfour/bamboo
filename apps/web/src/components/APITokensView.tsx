@@ -237,7 +237,7 @@ function TokenRow({ token, onError }: { token: APIToken; onError: (msg: string |
             <span className="font-medium text-bamboo-50">{token.name}</span>
             <StatusBadge status={status} />
             {token.scope === 'read-only' && (
-              <span className="rounded-sm border border-bamboo-200/30 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-quiet">
+              <span className="rounded-sm border border-bamboo-200/30 px-1.5 py-0.5 text-xs font-medium uppercase tracking-wide text-quiet">
                 {t('row.readOnly')}
               </span>
             )}
@@ -299,7 +299,7 @@ function StatusBadge({ status }: { status: TokenStatus }) {
   };
   return (
     <span
-      className={`rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide ${styles[status]}`}
+      className={`rounded border px-1.5 py-0.5 text-xs font-medium uppercase tracking-wide ${styles[status]}`}
     >
       {t(status)}
     </span>
@@ -373,7 +373,7 @@ function TokenRevealModal({ minted, onClose }: { minted: MintedToken; onClose: (
         </div>
         <div className="rounded-lg p-3 text-xs text-quiet bg-ink-900">
           <p className="mb-1 font-medium text-bamboo-100">{t('usageLabel')}</p>
-          <code className="block break-all font-mono text-[11px] text-bamboo-100">
+          <code className="block break-all font-mono text-xs text-bamboo-100">
             curl -H &quot;Authorization: Bearer {minted.token}&quot; …
           </code>
         </div>

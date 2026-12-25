@@ -128,7 +128,7 @@ export function PeersView({
     <div className="space-y-6">
       {pending.length > 0 && <PendingPeersList peers={pending} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" className="flex items-center gap-1">
+        <div role="tablist" className="flex items-center gap-2">
           {(['all', 'online', 'offline'] as const).map((key) => (
             <button
               key={key}

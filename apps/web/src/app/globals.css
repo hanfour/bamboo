@@ -41,6 +41,9 @@
    * surface it sits on (ink-950 to ink-800). Secondary text used to be
    * bamboo-200 at 30-70% opacity, which measured 2.0-4.4:1. */
   --quiet: 100 100 100;
+  /* The edge of a field: what shows where to type has to stand out
+   * from the page at 3:1. Hairlines between rows do not. */
+  --field: 138 138 138;
   --heat-1: #dfe4fb;
   --heat-2: #b3c0f5;
   --heat-3: #7f93e8;
@@ -72,6 +75,7 @@ html.dark {
   --bamboo-800: 51 51 51;
   --bamboo-900: 38 38 38;
   --quiet: 142 142 142;
+  --field: 112 112 112;
   --heat-1: #2a3158;
   --heat-2: #3d4a8a;
   --heat-3: #5468c8;
@@ -109,4 +113,11 @@ hr,
   [role='button'] {
     min-width: 44px;
   }
+}
+
+/* Fields keep their own focus colour; at rest their edge is --field. */
+input:not([type='checkbox']):not([type='radio']):not(:focus),
+select:not(:focus),
+textarea:not(:focus) {
+  border-color: rgb(var(--field));
 }

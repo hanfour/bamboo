@@ -10,6 +10,9 @@
   /* The quietest text still has to be readable: 4.5:1 on page, card
      and raised alike. */
   --faint: #66706a;
+  /* The edge of a field stands out from the page at 3:1; the lines
+     between things (--line) do not have to. */
+  --field: #7f8883;
   --accent: #14804f;
   --on-accent: #ffffff;
   --accent-soft: rgba(20, 128, 79, 0.12);
@@ -37,6 +40,7 @@
     --text: #eef3f0;
     --muted: #a3ada8;
     --faint: #8a958f;
+    --field: #6f7a74;
     --accent: #4fd08c;
     --on-accent: #06140c;
     --accent-soft: rgba(79, 208, 140, 0.14);
@@ -185,7 +189,7 @@ h1 span {
 #lib-sub {
   margin: 2px 0 0;
   color: var(--muted);
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 #lib-sub.bad {
@@ -208,7 +212,7 @@ h1 span {
   gap: 8px;
   height: 44px;
   padding: 0 12px 0 14px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field);
   border-radius: 999px;
   background: var(--card);
   color: var(--faint);
@@ -249,7 +253,7 @@ h1 span {
 
 kbd {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1;
   padding: 3px 6px;
   border: 1px solid var(--line);
@@ -344,7 +348,7 @@ kbd {
 
 .locked .thumb .lock-note {
   display: block;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 /* The call to action shows on the picture, under the pointer. */
@@ -356,7 +360,7 @@ kbd {
   border-radius: 999px;
   background: var(--accent);
   color: var(--on-accent);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   opacity: 0;
   transform: translateY(4px);
@@ -399,7 +403,7 @@ kbd {
   gap: 8px;
   margin-top: 3px;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .device .ip {
@@ -485,7 +489,7 @@ kbd {
 }
 
 .rows .os {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--faint);
 }
 
@@ -596,7 +600,7 @@ kbd {
   max-width: calc(100vw - 16px);
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
   padding: 5px;
   border-radius: 14px;
   background: var(--bar);
@@ -751,7 +755,7 @@ kbd {
 }
 
 .pop-label {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -831,7 +835,7 @@ kbd {
   width: 100%;
   resize: vertical;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.42);
   background: rgba(0, 0, 0, 0.35);
   color: var(--bar-text);
   padding: 8px 10px;
@@ -926,7 +930,7 @@ kbd {
 .card input {
   padding: 10px 12px;
   border-radius: 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field);
   background: var(--page);
   /* 16px keeps iOS from zooming the page when it takes focus. */
   font-size: 16px;

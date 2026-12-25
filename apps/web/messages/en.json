@@ -15,7 +15,8 @@
     "acl": "Access Policy",
     "logs": "Logs",
     "settings": "Settings",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "breadcrumb": "Breadcrumb"
   },
   "auth": {
     "signIn": "Sign in",

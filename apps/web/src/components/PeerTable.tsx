@@ -91,7 +91,12 @@ export function PeerTable({ peers, latestClientVersion, selectedId, onSelect }: 
  <td className="px-3 py-3 align-middle font-medium text-bamboo-50">
  <span className="flex items-center gap-3">
  <OsTile os={p.os} />
- <span className="truncate">{p.hostname}</span>
+ {/* A name has a limit here: a long one is cut with "…" (the
+ whole name is in the title and in the drawer) so it cannot
+ push Status and the row menu off the screen. */}
+ <span className="max-w-[9rem] truncate" title={p.hostname}>
+ {p.hostname}
+ </span>
  </span>
  </td>
  <td className="px-3 py-3 align-middle">
@@ -175,7 +180,10 @@ function DnsNameCell({ name }: { name: string | undefined }) {
  return <span className="text-quiet">—</span>;
  }
  return (
- <span className="font-mono text-xs">
+ <span
+ className="block max-w-[9rem] truncate whitespace-nowrap font-mono text-xs"
+ title={`${name}.bamboo`}
+ >
  <span className="text-bamboo-100">{name}</span>
  <span className="text-quiet">.bamboo</span>
  </span>
@@ -250,13 +258,13 @@ function AddressCell({
  {peer.ip6 && (
   <div
    aria-label="IPv6 address"
-   className="hidden font-mono text-[10px] text-quiet lg:block"
+   className="hidden font-mono text-xs text-quiet lg:block"
   >
    {peer.ip6}
   </div>
  )}
  {expanded && hasDetails && (
- <dl className="mt-1.5 space-y-1 text-[10px] text-quiet">
+ <dl className="mt-1.5 space-y-1 text-xs text-quiet">
  <div>
  <dt className="tracking-wide text-quiet">ID</dt>
  <dd className="font-mono text-bamboo-100/80">
