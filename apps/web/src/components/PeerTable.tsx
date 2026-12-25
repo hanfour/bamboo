@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl';
 import type { Peer } from '@/lib/types';
 import { PeerRowMenu } from './PeerRowMenu';
 import { effectiveRoutes } from '@/lib/networkSummary';
+import { osName } from '@/lib/os';
 
 type Props = {
  peers: Peer[];
@@ -49,7 +50,47 @@ export function PeerTable({ peers, latestClientVersion, selectedId, onSelect }: 
  // horizontal scrollbar overlay isn't clipped by the page
  // padding. min-w-[860px] keeps columns at readable widths;
  // pinching/scrolling the table beats fortune-cookie wrapping.
- <div className="-mx-6 overflow-x-auto px-6 sm:mx-0 sm:px-0">
+ <>
+ {/* On a phone a ten-column table is a strip to drag sideways. The
+ same devices as cards: what it is, whether it is up, how it is
+ reached. Everything else is one tap away in the drawer. */}
+ <ul className="space-y-2 sm:hidden">
+ {peers.map((p) => (
+ <li key={p.id} className="relative">
+ <button
+ type="button"
+ data-device-card
+ onClick={() => onSelect(p.id)}
+ aria-pressed={p.id === selectedId}
+ className={[
+ 'flex w-full items-start gap-3 rounded-2xl p-4 pr-12 text-left transition-colors',
+ p.id === selectedId ? 'bg-ink-850' : 'bg-ink-900',
+ ].join(' ')}
+ >
+ <OsTile os={p.os} />
+ <span className="min-w-0 flex-1">
+ <span className="flex items-center justify-between gap-3">
+ <span className="truncate text-sm font-medium text-bamboo-50">{p.hostname}</span>
+ <StatusBadge status={p.status} label={t(`status.${p.status}`)} />
+ </span>
+ <span className="mt-0.5 block truncate font-mono text-xs text-quiet">{p.ip}</span>
+ <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+ <ConnectionCell peer={p} direct={t('path.direct')} relay={t('path.relay')} inline />
+ <RoleCell
+ peer={p}
+ quietWhenEmpty
+ labels={{ exit: t('role.exitNode'), subnet: (count) => t('role.subnet', { count }) }}
+ />
+ </span>
+ </span>
+ </button>
+ <span className="absolute right-1 top-2">
+ <PeerRowMenu peer={p} />
+ </span>
+ </li>
+ ))}
+ </ul>
+ <div className="hidden overflow-x-auto sm:block">
  <table className="w-full min-w-[920px] text-[13px]">
  <thead className="border-b border-[#777]/20 text-left text-xs font-medium text-quiet">
  <tr>
@@ -176,6 +217,7 @@ export function PeerTable({ peers, latestClientVersion, selectedId, onSelect }: 
  </tbody>
  </table>
  </div>
+ </>
  );
 }
 
@@ -339,12 +381,12 @@ function StatusBadge({ status, label }: { status: Peer['status']; label: string 
 // round trip takes: the two things that decide whether the network
 // feels fast. A direct path is the normal case and reads quietly; a
 // relayed one is marked, because it is the one to look into.
-function ConnectionCell({ peer, direct, relay }: { peer: Peer; direct: string; relay: string }) {
+function ConnectionCell({ peer, direct, relay, inline = false }: { peer: Peer; direct: string; relay: string; inline?: boolean }) {
  const known = peer.status === 'online' && (peer.connectionPath === 'direct' || peer.connectionPath === 'relay');
- if (!known) return <span className="text-quiet">—</span>;
+ if (!known) return inline ? null : <span className="text-quiet">—</span>;
  const viaRelay = peer.connectionPath === 'relay';
  return (
- <span className="block whitespace-nowrap text-xs">
+ <span className={`whitespace-nowrap text-xs ${inline ? 'inline-flex items-center gap-2' : 'block'}`}>
  <span className={`inline-flex items-center gap-1.5 ${viaRelay ? 'text-warn' : 'text-bamboo-100'}`}>
  <svg viewBox="0 0 16 8" className="h-2 w-4" aria-hidden>
  <line x1="1" y1="4" x2="15" y2="4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeDasharray={viaRelay ? '3 3' : undefined} />
@@ -352,7 +394,7 @@ function ConnectionCell({ peer, direct, relay }: { peer: Peer; direct: string; r
  {viaRelay ? relay : direct}
  </span>
  {typeof peer.connectionLatencyMs === 'number' && (
- <span className="mt-0.5 block font-mono tabular-nums text-quiet">{peer.connectionLatencyMs} ms</span>
+ <span className={`font-mono tabular-nums text-quiet ${inline ? '' : 'mt-0.5 block'}`}>{peer.connectionLatencyMs} ms</span>
  )}
  </span>
  );
@@ -365,15 +407,17 @@ function ConnectionCell({ peer, direct, relay }: { peer: Peer; direct: string; r
 function RoleCell({
  peer,
  labels,
+ quietWhenEmpty = false,
 }: {
  peer: Peer;
+ quietWhenEmpty?: boolean;
  labels: { exit: string; subnet: (count: number) => string };
 }) {
  const routes = effectiveRoutes(peer);
  const roles: { key: string; label: string; title?: string }[] = [];
  if (peer.exitNodeApproved) roles.push({ key: 'exit', label: labels.exit });
  if (routes.length > 0) roles.push({ key: 'subnet', label: labels.subnet(routes.length), title: routes.join(', ') });
- if (roles.length === 0) return <span className="text-quiet">—</span>;
+ if (roles.length === 0) return quietWhenEmpty ? null : <span className="text-quiet">—</span>;
  return (
  <span className="flex flex-wrap gap-1.5">
  {roles.map((r) => (
@@ -426,8 +470,6 @@ function formatRelative(iso: string): string {
 
 // OsTile is the rounded icon square before a hostname, as on the Cursor
 // plugins table. The glyph hints at the operating system.
-const OS_NAMES: Record<string, string> = { darwin: 'macOS', windows: 'Windows', linux: 'Linux', ios: 'iOS', android: 'Android' };
-
 function OsTile({ os }: { os: string }) {
  const kind = os.toLowerCase();
  const common = {
@@ -478,9 +520,9 @@ function OsTile({ os }: { os: string }) {
  );
  }
  return (
- <span title={OS_NAMES[kind] ?? os} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-ink-800 text-bamboo-100">
+ <span title={osName(os)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-ink-800 text-bamboo-100">
  {glyph}
- <span className="sr-only">{OS_NAMES[kind] ?? os}</span>
+ <span className="sr-only">{osName(os)}</span>
  </span>
  );
 }

@@ -32,6 +32,9 @@ import {
  sumWindow,
 } from '@/lib/bandwidth';
 import type { FetchResult, Peer, PeerEvent } from '@/lib/types';
+import { osName } from '@/lib/os';
+import { effectiveRoutes } from '@/lib/networkSummary';
+import { screenUrl } from './PeerTable';
 
 type Props = {
  // peerResult is null when nothing is selected (drawer closed) and
@@ -172,6 +175,66 @@ function DrawerHeader({
  );
 }
 
+// Glance is the top of the panel: the four things asked first about a
+// device — how is it reached, how fast, how much has it moved — and what
+// it does for the others. The sections below hold the detail.
+function Glance({ peer }: { peer: Peer }) {
+ const t = useTranslations('peers');
+ const online = peer.status === 'online';
+ const path = online && (peer.connectionPath === 'direct' || peer.connectionPath === 'relay') ? peer.connectionPath : null;
+ const routes = effectiveRoutes(peer);
+ const roles: string[] = [];
+ if (peer.exitNodeApproved) roles.push(t('role.exitNode'));
+ if (routes.length > 0) roles.push(t('role.subnet', { count: routes.length }));
+ return (
+ <div className="space-y-3">
+ <dl className="grid grid-cols-2 gap-2">
+ <GlanceTile label={t('columns.connection')} tone={path === 'relay' ? 'warn' : undefined}>
+ {path ? t(`path.${path}`) : '—'}
+ </GlanceTile>
+ <GlanceTile label={t('drawer.glance.latency')}>
+ {online && typeof peer.connectionLatencyMs === 'number' ? `${peer.connectionLatencyMs} ms` : '—'}
+ </GlanceTile>
+ <GlanceTile label={t('drawer.glance.received')}>{formatBytes(peer.rxBytes)}</GlanceTile>
+ <GlanceTile label={t('drawer.glance.sent')}>{formatBytes(peer.txBytes)}</GlanceTile>
+ </dl>
+ {(roles.length > 0 || (peer.screenSharing && online)) && (
+ <div className="flex flex-wrap items-center gap-2">
+ {roles.map((r) => (
+ <span key={r} className="rounded-md bg-ink-800 px-2 py-1 text-xs text-bamboo-100">
+ {r}
+ </span>
+ ))}
+ {peer.screenSharing && online && (
+ <a
+ href={screenUrl(peer.ip)}
+ target="_blank"
+ rel="noopener noreferrer"
+ title={t('screen.hint')}
+ className="ml-auto inline-flex h-8 items-center gap-2 rounded-full bg-bamboo-50 px-4 text-xs font-medium text-ink-950 transition-colors hover:bg-bamboo-100"
+ >
+ <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden>
+ <rect x="3" y="4" width="18" height="12" rx="2" />
+ <path d="M8 20h8M12 16v4" />
+ </svg>
+ {t('drawer.glance.openScreen')}
+ </a>
+ )}
+ </div>
+ )}
+ </div>
+ );
+}
+
+function GlanceTile({ label, tone, children }: { label: string; tone?: 'warn'; children: React.ReactNode }) {
+ return (
+ <div className="rounded-xl bg-ink-850 px-3 py-2.5">
+ <dt className="text-xs text-quiet">{label}</dt>
+ <dd className={`mt-0.5 text-sm font-medium tabular-nums ${tone === 'warn' ? 'text-warn' : 'text-bamboo-50'}`}>{children}</dd>
+ </div>
+ );
+}
+
 function DrawerBody({
  peer,
  events,
@@ -218,6 +281,8 @@ function DrawerBody({
  </div>
  )}
 
+ <Glance peer={peer} />
+
  <Section title={t('sections.basic')}>
  <HostnameField peer={peer} onError={setError} />
  <DnsNameField peer={peer} onError={setError} />
@@ -226,7 +291,7 @@ function DrawerBody({
  label={t('fields.owner')}
  value={peer.ownerEmail ? (peer.ownerDisplayName || peer.ownerEmail) : '—'}
  />
- <Field label={t('fields.os')} value={peer.os || '—'} />
+ <Field label={t('fields.os')} value={osName(peer.os)} />
  <Field label={t('fields.clientVersion')} value={peer.clientVersion || '—'} mono />
  <TagsField peer={peer} onError={setError} />
  </Section>

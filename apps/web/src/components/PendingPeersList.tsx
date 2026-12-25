@@ -7,6 +7,7 @@ import { useAction } from '@/hooks/useAction';
 import { useTranslations } from 'next-intl';
 import type { Peer } from '@/lib/types';
 import { approvePeerAction, rejectPeerAction } from '@/lib/actions';
+import { osName } from '@/lib/os';
 
 // PendingPeersList renders the device-approval queue (issue #133) at
 // the top of /peers. Visual contract:
@@ -86,7 +87,7 @@ function PendingPeerRow({ peer, isLast }: { peer: Peer; isLast: boolean }) {
           )}
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-quiet">
-          <span>{peer.os}</span>
+          <span>{osName(peer.os)}</span>
           <span className="font-mono">{peer.ip}</span>
           {peer.ownerEmail && (
             <span title={peer.ownerEmail}>

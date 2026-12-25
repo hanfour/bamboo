@@ -436,7 +436,13 @@
           "peer_desk_term_close": "Closed a terminal"
         }
       },
-      "loading": "Loading this device…"
+      "loading": "Loading this device…",
+      "glance": {
+        "latency": "Latency",
+        "received": "Received",
+        "sent": "Sent",
+        "openScreen": "Open screen"
+      }
     },
     "toolbar": {
       "all": "All",

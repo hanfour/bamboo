@@ -436,7 +436,13 @@
           "peer_desk_term_close": "關閉終端機"
         }
       },
-      "loading": "正在載入這台裝置…"
+      "loading": "正在載入這台裝置…",
+      "glance": {
+        "latency": "延遲",
+        "received": "已接收",
+        "sent": "已傳送",
+        "openScreen": "開啟螢幕"
+      }
     },
     "toolbar": {
       "all": "全部",
