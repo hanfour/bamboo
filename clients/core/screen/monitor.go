@@ -24,11 +24,29 @@ type MonitorLister interface {
 	Monitors() ([]Monitor, error)
 }
 
+// MonitorPicker is implemented by a Backend whose display captures
+// each monitor on its own, and so opens one monitor instead of
+// cutting it out of a picture of them all.
+type MonitorPicker interface {
+	PickMonitor(which string) (Backend, error)
+}
+
 // OneMonitor returns a Backend that shows a single monitor of b. The
 // monitor is named by its position in the list, counting from 1, by
 // its name, or as "primary". When the monitor goes away the whole
 // desktop is shown until it comes back.
+//
+// OneMonitor takes over b: on success the returned Backend is the one
+// to use and to close.
 func OneMonitor(b Backend, which string) (Backend, error) {
+	if p, ok := b.(MonitorPicker); ok {
+		one, err := p.PickMonitor(which)
+		if err != nil {
+			return nil, err
+		}
+		_ = b.Close()
+		return one, nil
+	}
 	l, ok := b.(MonitorLister)
 	if !ok {
 		return nil, fmt.Errorf("screen: this display cannot tell its monitors apart")

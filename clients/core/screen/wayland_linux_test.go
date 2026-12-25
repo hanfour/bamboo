@@ -782,3 +782,81 @@ func TestWaylandPixelFormats(t *testing.T) {
 		t.Error("an 8-bit format was accepted")
 	}
 }
+
+func TestWaylandSharesOneOutputOfSeveral(t *testing.T) {
+	env, socket, _ := startSway(t, "640x480")
+	r := &swayRig{t: t, env: env, socket: socket}
+	r.run("", "swaymsg", "create_output")
+	r.run("", "swaymsg", "output", "HEADLESS-2", "mode", "800x600", "bg", "#c02040", "solid_color")
+	time.Sleep(500 * time.Millisecond)
+
+	open := func(which string) Backend {
+		t.Helper()
+		b, err := OpenDisplay("wayland:"+socket, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if which == "" {
+			t.Cleanup(func() { _ = b.Close() })
+			return b
+		}
+		one, err := OneMonitor(b, which)
+		if err != nil {
+			_ = b.Close()
+			t.Fatalf("monitor %q: %v", which, err)
+		}
+		t.Cleanup(func() { _ = one.Close() })
+		return one
+	}
+	colour := func(b Backend) [3]byte {
+		t.Helper()
+		for i := 0; i < 100; i++ {
+			pix, _, err := b.Grab(rfb.Rect{X: 300, Y: 300, W: 1, H: 1})
+			if err == nil {
+				return [3]byte{pix[2], pix[1], pix[0]}
+			}
+			if !errors.Is(err, ErrRetry) {
+				t.Fatal(err)
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		t.Fatal("no picture arrived")
+		return [3]byte{}
+	}
+	first, second := [3]byte{0x1a, 0x2b, 0x3c}, [3]byte{0xc0, 0x20, 0x40}
+
+	// With no wish, the largest output.
+	if b := open(""); sizeOf(b) != [2]int{800, 600} || colour(b) != second {
+		t.Errorf("no wish gave %v %v, want the larger output", sizeOf(b), colour(b))
+	}
+	for which, want := range map[string]struct {
+		size   [2]int
+		colour [3]byte
+	}{
+		"1":          {[2]int{640, 480}, first},
+		"primary":    {[2]int{640, 480}, first},
+		"HEADLESS-1": {[2]int{640, 480}, first},
+		"2":          {[2]int{800, 600}, second},
+		"HEADLESS-2": {[2]int{800, 600}, second},
+	} {
+		b := open(which)
+		if sizeOf(b) != want.size || colour(b) != want.colour {
+			t.Errorf("monitor %q gave %v %v, want %v %v", which, sizeOf(b), colour(b), want.size, want.colour)
+		}
+	}
+
+	b, err := OpenDisplay("wayland:"+socket, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = b.Close() }()
+	_, err = OneMonitor(b, "DP-9")
+	if err == nil || !strings.Contains(err.Error(), "1 (HEADLESS-1), 2 (HEADLESS-2)") {
+		t.Errorf("an unknown monitor gave %v, want the list of monitors", err)
+	}
+}
+
+func sizeOf(b Backend) [2]int {
+	w, h := b.Size()
+	return [2]int{w, h}
+}

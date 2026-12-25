@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -85,6 +86,9 @@ type wlOutput struct {
 	wlGlobal
 	id   uint32
 	w, h int
+	// label is the compositor's name for the output, such as
+	// "DP-1"; older compositors do not tell it.
+	label string
 }
 
 // wlBuffer is the shared memory the compositor copies frames into.
@@ -98,6 +102,9 @@ type wlBuffer struct {
 type wayland struct {
 	c    *wlConn
 	path string
+	// want names the output to share: its number from 1, its name,
+	// or "primary". Empty takes the largest.
+	want string
 
 	shm, seat   uint32
 	output      wlOutput
@@ -202,7 +209,7 @@ func openWayland(target string) (Backend, error) {
 	}
 	var last error
 	for _, s := range sockets {
-		b, err := openWaylandSocket(s)
+		b, err := openWaylandSocket(s, "")
 		if err == nil {
 			return b, nil
 		}
@@ -289,12 +296,12 @@ func findWaylandSockets() []string {
 	return out
 }
 
-func openWaylandSocket(path string) (Backend, error) {
+func openWaylandSocket(path, output string) (Backend, error) {
 	c, err := wlDial(path)
 	if err != nil {
 		return nil, fmt.Errorf("screen: open Wayland socket %s: %w", path, err)
 	}
-	b := &wayland{c: c, path: path, notify: make(chan struct{}, 1)}
+	b := &wayland{c: c, path: path, want: output, notify: make(chan struct{}, 1)}
 	b.in = wlInput{c: c, start: time.Now(), held: map[uint32]int{}, dyn: map[uint32]int{}}
 	ready := make(chan error, 1)
 	go func() {
@@ -371,14 +378,21 @@ func (b *wayland) init() error {
 	b.shm = c.bind(registry, shm.name, "wl_shm", 1, nil)
 	for _, g := range globals["wl_output"] {
 		o := &wlOutput{wlGlobal: g}
-		o.id = c.bind(registry, g.name, "wl_output", 1, func(opcode uint16, a *wlArgs) {
-			if opcode == 1 { // mode(flags, width, height, refresh)
+		// Version 4 adds the output's name.
+		o.id = c.bind(registry, g.name, "wl_output", min(g.version, 4), func(opcode uint16, a *wlArgs) {
+			switch opcode {
+			case 1: // mode(flags, width, height, refresh)
 				flags, w, h := a.uint(), a.int(), a.int()
 				if flags&1 != 0 { // current
 					gmu.Lock()
 					o.w, o.h = int(w), int(h)
 					gmu.Unlock()
 				}
+			case 4: // name(name)
+				label := a.str()
+				gmu.Lock()
+				o.label = label
+				gmu.Unlock()
 			}
 		})
 		outputs = append(outputs, o)
@@ -389,13 +403,11 @@ func (b *wayland) init() error {
 	if err := c.roundTrip(); err != nil {
 		return err
 	}
-	// Share the largest output, the first one among equals.
 	gmu.Lock()
-	best := outputs[0]
-	for _, o := range outputs[1:] {
-		if o.w*o.h > best.w*best.h {
-			best = o
-		}
+	best, err := pickOutput(outputs, b.want)
+	if err != nil {
+		gmu.Unlock()
+		return err
 	}
 	b.output = *best
 	outputName, chosen = best.name, true
@@ -851,3 +863,38 @@ func (b *wayland) Close() error {
 
 // Gone is closed when the connection to the compositor is lost.
 func (b *wayland) Gone() <-chan struct{} { return b.c.closed }
+
+// pickOutput chooses the output to share. Without a wish it is the
+// largest, the first one among equals. A wish is the output's number
+// in the compositor's order, counting from 1, its name, or "primary",
+// which Wayland does not have and is taken as the first.
+func pickOutput(outputs []*wlOutput, want string) (*wlOutput, error) {
+	if want == "" {
+		best := outputs[0]
+		for _, o := range outputs[1:] {
+			if o.w*o.h > best.w*best.h {
+				best = o
+			}
+		}
+		return best, nil
+	}
+	n, _ := strconv.Atoi(want)
+	names := make([]string, len(outputs))
+	for i, o := range outputs {
+		if i+1 == n || (o.label != "" && o.label == want) || (want == "primary" && i == 0) {
+			return o, nil
+		}
+		names[i] = strconv.Itoa(i + 1)
+		if o.label != "" {
+			names[i] += " (" + o.label + ")"
+		}
+	}
+	return nil, fmt.Errorf("screen: no monitor %q; this desktop has: %s", want, strings.Join(names, ", "))
+}
+
+// PickMonitor implements MonitorPicker. Each output of a compositor is
+// captured on its own, so one monitor is shared by capturing only
+// that output, on a connection of its own.
+func (b *wayland) PickMonitor(which string) (Backend, error) {
+	return openWaylandSocket(b.path, which)
+}
