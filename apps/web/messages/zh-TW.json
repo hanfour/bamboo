@@ -39,6 +39,97 @@
     "title": "登入 bamboo"
   },
   "dashboard": {
+    "lead": {
+      "empty": "還沒有裝置。加入第一台後，它會和其他裝置組成一個加密的私有網路。",
+      "plain": "{total} 台裝置中有 {online} 台連上同一個加密的私有網路。",
+      "paths": "{total} 台裝置中有 {online} 台連上同一個加密的私有網路，其中 {pct}% 彼此直接連線，中間不經過任何伺服器。"
+    },
+    "stats": {
+      "label": "網路概況",
+      "online": "上線裝置",
+      "direct": "直接連線",
+      "directNote": "直連 {direct} · 經 relay {relay}",
+      "noReports": "還沒有裝置回報連線路徑",
+      "latency": "延遲中位數",
+      "latencyNote": "裝置對裝置，由各裝置回報",
+      "traffic": "流量",
+      "trafficNote": "↓ {rx} · ↑ {tx}",
+      "relays": "Relay 正常",
+      "relaysNote": "無法直連時的備援",
+      "relaysDown": "{count} 台 relay 沒有回應",
+      "relaysHidden": "僅管理員可見"
+    },
+    "map": {
+      "title": "網路圖",
+      "label": "網路圖：{total} 台裝置中 {online} 台上線",
+      "hub": "上線",
+      "empty": "第一台裝置加入後會顯示網路圖。",
+      "exitNode": "出口節點",
+      "subnet": "轉送子網路",
+      "screen": "分享螢幕中",
+      "more": "另有 {count} 台裝置",
+      "state": {
+        "direct": "直連",
+        "relay": "經 relay",
+        "online": "上線",
+        "offline": "離線"
+      }
+    },
+    "attention": {
+      "title": "需要處理",
+      "none": "沒有需要你處理的事。裝置都已核准、路由都已決定、relay 都有回應。",
+      "pendingDevices": {
+        "title": "{count} 台裝置等待核准",
+        "hint": "在你決定之前，它們連不到任何東西。"
+      },
+      "relaysDown": {
+        "title": "{count} 台 relay 沒有回應",
+        "hint": "無法直連的裝置要靠它。"
+      },
+      "routesAwaiting": {
+        "title": "{count} 條子網路由等待核准",
+        "hint": "裝置已宣告，尚未啟用。"
+      },
+      "exitNodesAwaiting": {
+        "title": "{count} 個出口節點等待核准",
+        "hint": "裝置已提供，尚不能使用。"
+      },
+      "recommendations": {
+        "title": "{count} 則政策建議",
+        "hint": "可以再收緊的規則。"
+      },
+      "offlineDevices": {
+        "title": "{count} 台裝置離線",
+        "hint": "關機、睡眠，或沒有網路。"
+      },
+      "outdatedClients": {
+        "title": "{count} 台裝置的用戶端版本過舊",
+        "hint": "已有新版本。"
+      }
+    },
+    "does": {
+      "label": "這個網路在做什麼",
+      "routes": {
+        "title": "子網路由",
+        "note": "經由 {routers} 台裝置",
+        "none": "透過一台裝置連到整個辦公室或雲端網段"
+      },
+      "exit": {
+        "title": "出口節點",
+        "note": "{count, plural, =0 {目前沒有裝置使用} other {# 台裝置的上網流量由此出去}}",
+        "none": "讓一台裝置的上網流量從另一台出去"
+      },
+      "screens": {
+        "title": "分享中的螢幕",
+        "note": "從裝置列表開啟",
+        "none": "在瀏覽器裡看見並操作裝置的桌面"
+      },
+      "policy": {
+        "title": "存取政策",
+        "note": "誰可以連到什麼",
+        "recs": "{count} 則建議待處理"
+      }
+    },
     "title": "總覽",
     "subtitle": "你網路裡的節點、政策與最近活動。",
     "totalPeers": "節點總數",

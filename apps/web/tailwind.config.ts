@@ -53,6 +53,7 @@ const config: Config = {
         // use it instead of an opacity on bamboo-200.
         quiet: 'rgb(var(--quiet) / <alpha-value>)',
         // Status text, per theme: text-bad, text-warn, text-good.
+        accent: 'rgb(var(--accent) / <alpha-value>)',
         bad: 'rgb(var(--bad) / <alpha-value>)',
         warn: 'rgb(var(--warn) / <alpha-value>)',
         good: 'rgb(var(--good) / <alpha-value>)',

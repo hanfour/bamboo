@@ -39,6 +39,97 @@
     "title": "Sign in to bamboo"
   },
   "dashboard": {
+    "lead": {
+      "empty": "No devices yet. Add one and it joins a private, encrypted network with the others.",
+      "plain": "{online} of {total} devices are connected to one private, encrypted network.",
+      "paths": "{online} of {total} devices are connected to one private, encrypted network — {pct}% of them reach each other directly, with no server in between."
+    },
+    "stats": {
+      "label": "Network at a glance",
+      "online": "Devices online",
+      "direct": "Direct connections",
+      "directNote": "{direct} direct · {relay} via relay",
+      "noReports": "No device has reported its path yet",
+      "latency": "Median latency",
+      "latencyNote": "Device to device, as each reports it",
+      "traffic": "Traffic",
+      "trafficNote": "↓ {rx} · ↑ {tx}",
+      "relays": "Relays healthy",
+      "relaysNote": "Fallback when a direct path fails",
+      "relaysDown": "{count, plural, one {# relay is down} other {# relays are down}}",
+      "relaysHidden": "Visible to admins"
+    },
+    "map": {
+      "title": "Network map",
+      "label": "Network map: {online} of {total} devices online",
+      "hub": "online",
+      "empty": "The map appears when the first device joins.",
+      "exitNode": "Exit node",
+      "subnet": "Routes a subnet",
+      "screen": "Shares its screen",
+      "more": "{count, plural, one {+ # more device} other {+ # more devices}}",
+      "state": {
+        "direct": "Direct",
+        "relay": "Via relay",
+        "online": "Online",
+        "offline": "Offline"
+      }
+    },
+    "attention": {
+      "title": "Needs attention",
+      "none": "Nothing needs you. Every device is approved, every route is decided and the relays answer.",
+      "pendingDevices": {
+        "title": "{count, plural, one {# device waits for approval} other {# devices wait for approval}}",
+        "hint": "They cannot reach anything until you decide."
+      },
+      "relaysDown": {
+        "title": "{count, plural, one {# relay is not answering} other {# relays are not answering}}",
+        "hint": "Devices that cannot connect directly depend on it."
+      },
+      "routesAwaiting": {
+        "title": "{count, plural, one {# subnet route waits for approval} other {# subnet routes wait for approval}}",
+        "hint": "Advertised by a device, not yet in use."
+      },
+      "exitNodesAwaiting": {
+        "title": "{count, plural, one {# exit node waits for approval} other {# exit nodes wait for approval}}",
+        "hint": "Offered by a device, not yet usable."
+      },
+      "recommendations": {
+        "title": "{count, plural, one {# policy recommendation} other {# policy recommendations}}",
+        "hint": "Rules that could be tighter."
+      },
+      "offlineDevices": {
+        "title": "{count, plural, one {# device is offline} other {# devices are offline}}",
+        "hint": "Powered off, asleep, or without a network."
+      },
+      "outdatedClients": {
+        "title": "{count, plural, one {# device runs an old client} other {# devices run an old client}}",
+        "hint": "A newer version is out."
+      }
+    },
+    "does": {
+      "label": "What this network does",
+      "routes": {
+        "title": "Subnet routes",
+        "note": "{routers, plural, one {through # device} other {through # devices}}",
+        "none": "Reach a whole office or cloud network through one device"
+      },
+      "exit": {
+        "title": "Exit nodes",
+        "note": "{count, plural, =0 {No device uses one now} one {# device sends its internet traffic through one} other {# devices send their internet traffic through one}}",
+        "none": "Send a device's internet traffic out through another"
+      },
+      "screens": {
+        "title": "Screens shared",
+        "note": "Open one from the device list",
+        "none": "See and control a device's desktop from the browser"
+      },
+      "policy": {
+        "title": "Access policy",
+        "note": "Who may reach what",
+        "recs": "{count, plural, one {# recommendation open} other {# recommendations open}}"
+      }
+    },
     "title": "Overview",
     "subtitle": "Peers, policy, and recent activity across your tailnet.",
     "totalPeers": "Total peers",

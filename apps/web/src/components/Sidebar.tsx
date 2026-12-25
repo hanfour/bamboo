@@ -66,8 +66,14 @@ export function Sidebar({ footer }: { footer?: ReactNode }) {
  >
  <Link
  href="/"
- className="mb-4 px-2.5 text-[17px] font-semibold leading-none tracking-tight text-bamboo-50"
+ className="mb-4 flex items-center gap-2 px-2.5 text-[17px] font-semibold leading-none tracking-tight text-bamboo-50"
  >
+ {/* The mark: two bamboo stalks, jointed. Same strokes as the
+ Screens viewer's icon, so the two read as one product. */}
+ <svg viewBox="0 0 20 20" className="h-5 w-5 text-accent" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden>
+ <path d="M7 17v-6M7 7V3" />
+ <path d="M13 17V9M13 5V3" opacity=".6" />
+ </svg>
  bamboo
  </Link>
  <nav className="min-h-0 flex-1 space-y-5 overflow-y-auto">

@@ -48,6 +48,9 @@
   /* Status text: failed, needs attention, fine. Each reads at 4.5:1 on
    * its theme's surfaces; the Tailwind reds and ambers used before were
    * chosen for the dark theme and were 1.4-2.8:1 on white. */
+  /* The brand green, shared with the Screens viewer: the mark, what is
+   * connected, the action that matters. */
+  --accent: 20 128 79;
   --bad: 185 28 28;
   --warn: 146 64 14;
   --good: 4 120 87;
@@ -83,6 +86,7 @@ html.dark {
   --bamboo-900: 38 38 38;
   --quiet: 150 150 150;
   --field: 120 120 120;
+  --accent: 79 208 140;
   --bad: 248 113 113;
   --warn: 251 191 36;
   --good: 110 231 183;
