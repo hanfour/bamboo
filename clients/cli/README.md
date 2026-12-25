@@ -121,7 +121,9 @@ Only devices currently in the mesh can connect. To ask for a password as
 well, put it in a file and pass `--screen-password-file`, or set
 `BAMBOO_SCREEN_PASSWORD`. `--screen-view-only` lets peers watch but not
 control. `--screen-display :1` picks a display; by default the running
-desktop session is found, and sharing waits if nobody is logged in yet.
+desktop session is found, and sharing waits if nobody is logged in yet. With
+several monitors, `--screen-monitor 2` (or a monitor's name, or `primary`)
+shares just that one.
 
 A Mac is shared by turning on System Settings → General → Sharing → Screen
 Sharing; sign in from the viewer with an account of that Mac. Windows, or

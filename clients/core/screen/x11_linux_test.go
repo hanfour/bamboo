@@ -375,3 +375,29 @@ func TestX11DraggedWindowIsCopied(t *testing.T) {
 		t.Fatalf("only %d of 4 window moves were sent as copies", copies)
 	}
 }
+
+func TestX11ListsItsMonitor(t *testing.T) {
+	// Xvfb has one monitor and ignores xrandr --setmonitor, so this
+	// only checks that the list is read; the cropping is tested
+	// with a made-up layout in monitor_test.go.
+	display := startXvfb(t, "1024x400")
+	b, err := OpenDisplay(display, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = b.Close() }()
+	list, err := b.(MonitorLister).Monitors()
+	if err != nil || len(list) != 1 || list[0].Name == "" || list[0].Rect != (rfb.Rect{W: 1024, H: 400}) {
+		t.Fatalf("monitors = %+v, %v", list, err)
+	}
+	one, err := OneMonitor(b, list[0].Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w, h := one.Size(); w != 1024 || h != 400 {
+		t.Fatalf("size %dx%d", w, h)
+	}
+	if _, err := OneMonitor(b, "2"); err == nil || !strings.Contains(err.Error(), "1 ("+list[0].Name+")") {
+		t.Fatalf("a missing monitor gave %v", err)
+	}
+}

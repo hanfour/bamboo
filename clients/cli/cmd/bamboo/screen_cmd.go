@@ -45,6 +45,7 @@ var (
 	flagScreenListen   string
 	flagScreenWeb      string
 	flagScreenDisplay  string
+	flagScreenMonitor  string
 	flagScreenXauth    string
 	flagScreenViewOnly bool
 	flagScreenPassFile string
@@ -102,6 +103,7 @@ screen is opened directly.`,
 func init() {
 	upCmd.Flags().BoolVar(&flagUpScreen, "screen", false, "share this device's desktop with mesh peers (VNC on port 5900, browser viewer on port 54111)")
 	upCmd.Flags().StringVar(&flagUpScreenDisplay, "screen-display", "", "X11 display to share (default: the running desktop session)")
+	upCmd.Flags().StringVar(&flagScreenMonitor, "screen-monitor", "", `with --screen, share one monitor: its number from 1, its name, or "primary" (default: the whole desktop)`)
 	upCmd.Flags().StringVar(&flagUpScreenXauth, "screen-xauthority", "", "Xauthority file for --screen-display (default: found from the session)")
 	upCmd.Flags().BoolVar(&flagUpScreenViewOnly, "screen-view-only", false, "let peers watch the screen but not control it")
 	upCmd.Flags().StringVar(&flagUpScreenPassFile, "screen-password-file", "", "file holding a password viewers must give (or set "+screenPasswordEnv+")")
@@ -112,6 +114,7 @@ func init() {
 	screenServeCmd.Flags().StringVar(&flagScreenWeb, "web", net.JoinHostPort("127.0.0.1", strconv.Itoa(screen.WebPort)), `address for the browser viewer ("off" to disable)`)
 	screenServeCmd.Flags().StringVar(&flagScreenDisplay, "display", "", `X11 display to share, or "test" for a test picture`)
 	screenServeCmd.Flags().StringVar(&flagScreenXauth, "xauthority", "", "Xauthority file for --display")
+	screenServeCmd.Flags().StringVar(&flagScreenMonitor, "monitor", "", `share one monitor: its number from 1, its name, or "primary" (default: the whole desktop)`)
 	screenServeCmd.Flags().BoolVar(&flagScreenViewOnly, "view-only", false, "let viewers watch but not control")
 	screenServeCmd.Flags().StringVar(&flagScreenFiles, "files", "", `folder for files viewers send (default: the desktop user's Downloads; "off" to refuse)`)
 	screenServeCmd.Flags().StringVar(&flagScreenPassFile, "password-file", "", "file holding the password viewers must give")
@@ -152,7 +155,16 @@ func openScreenBackend(display, xauthority string) (screen.Backend, error) {
 		s.Animate(50 * time.Millisecond)
 		return s, nil
 	}
-	return screen.OpenDisplay(display, xauthority)
+	b, err := screen.OpenDisplay(display, xauthority)
+	if err != nil || flagScreenMonitor == "" {
+		return b, err
+	}
+	one, err := screen.OneMonitor(b, flagScreenMonitor)
+	if err != nil {
+		_ = b.Close()
+		return nil, err
+	}
+	return one, nil
 }
 
 // peerAddr returns a peer's mesh address without a prefix length.
