@@ -1177,3 +1177,12 @@ func (r *Peers) UsedIPs(ctx context.Context, tenantID uuid.UUID) ([]string, erro
 func IsAddressTaken(err error) bool {
 	return isUniqueViolation(err, "peers_tenant_ip_unique") || isUniqueViolation(err, "peers_tenant_ip6_unique")
 }
+
+// SetTraffic stores the totals a device reports about itself on
+// heartbeat: bytes received and sent over all its tunnels since its
+// interface came up. Like SyncWGState it overwrites: the counters
+// start again when the interface does.
+func (r *Peers) SetTraffic(ctx context.Context, id uuid.UUID, rxBytes, txBytes int64) error {
+	_, err := r.pool.Exec(ctx, `UPDATE peers SET rx_bytes = $2, tx_bytes = $3 WHERE id = $1`, id, rxBytes, txBytes)
+	return err
+}
