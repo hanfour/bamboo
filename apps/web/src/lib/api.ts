@@ -180,6 +180,10 @@ type ApiOverview = {
 };
 
 type ApiMe = {
+  // unavailable: the controller could not be asked (network, 5xx). It
+  // is not the same as signed out: the caller does not know who this
+  // is, and must not show "Sign in" to someone who is signed in.
+  unavailable?: true;
   authenticated: boolean;
   userId?: string;
   email?: string;
@@ -233,14 +237,17 @@ export async function fetchOverview(): Promise<FetchResult<ApiOverview>> {
   return fetchResult<ApiOverview>('/api/v1/overview');
 }
 
-// fetchMe deliberately stays "shape-stable" because the header reads
-// it for every page render and treats every failure as "unauthenticated".
-// Internally it still uses fetchResult so a 5xx surfaces in the log,
-// but the public return type collapses to ApiMe with authenticated=false.
+// fetchMe stays "shape-stable" because the header reads it on every
+// page render. Three answers are told apart: signed in (the value),
+// signed out (authenticated false), and unknown — the controller did
+// not answer — which carries unavailable. Unknown used to read as
+// signed out, so one failed request showed a signed-in admin a
+// "Sign in" button and hid the admin controls.
 export async function fetchMe(): Promise<ApiMe> {
   const r = await fetchResult<ApiMe>('/api/v1/me');
   if (r.kind === 'ok') return r.value;
-  return { authenticated: false, tenantId: '', tenantSlug: TENANT };
+  const signedOut: ApiMe = { authenticated: false, tenantId: '', tenantSlug: TENANT };
+  return r.kind === 'error' ? { ...signedOut, unavailable: true } : signedOut;
 }
 
 export async function fetchPeers(): Promise<FetchResult<PeersResponse>> {

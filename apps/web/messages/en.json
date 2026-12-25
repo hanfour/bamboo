@@ -25,7 +25,8 @@
       "aria": "Account menu",
       "settings": "Settings",
       "tenant": "Tenant"
-    }
+    },
+    "unavailable": "Can't reach the controller"
   },
   "landing": {
     "title": "bamboo",

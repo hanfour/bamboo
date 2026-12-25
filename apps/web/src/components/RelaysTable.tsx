@@ -3,7 +3,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import type { Relay, RelayHealthStatus } from '@/lib/api';
 
@@ -37,25 +36,19 @@ import type { Relay, RelayHealthStatus } from '@/lib/api';
 // faster), so the latency floor is the same with vastly less
 // machinery. The SSE path is a noted follow-up when an admin
 // actually needs sub-second relay visibility.
-const relayRefreshIntervalMs = 30_000;
 const relayClockTickMs = 5_000;
 
 export function RelaysTable({ relays }: { relays: Relay[] }) {
   const t = useTranslations('relays');
-  const router = useRouter();
   // Force a re-render every clockTickMs so the "Ns ago" text on
   // each row stays fresh between server refetches. We just need a
   // changing value; the actual number is unused, useState's setter
   // is what triggers the render.
   const [, setNow] = useState(0);
   useEffect(() => {
-    const refresh = setInterval(() => router.refresh(), relayRefreshIntervalMs);
     const tick = setInterval(() => setNow((n) => n + 1), relayClockTickMs);
-    return () => {
-      clearInterval(refresh);
-      clearInterval(tick);
-    };
-  }, [router]);
+    return () => clearInterval(tick);
+  }, []);
 
   if (relays.length === 0) {
     return (

@@ -19,6 +19,9 @@ import { controllerPublicUrl } from '@/lib/publicUrl';
 // primitives if a third surface needs them.
 export default async function SettingsPage() {
  const me = await fetchMe();
+ if (me.unavailable) {
+ return <FetchErrorState kind="error" />;
+ }
  if (!me.authenticated) {
  return <FetchErrorState kind="unauthorized" />;
  }

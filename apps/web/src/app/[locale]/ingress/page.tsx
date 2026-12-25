@@ -15,7 +15,13 @@ export default async function IngressPage() {
   if (list.kind !== 'ok') {
     return <FetchErrorState kind={list.kind} />;
   }
-  const peerList = peers.kind === 'ok' ? peers.value.peers : [];
+  // Without the device list the page cannot tell "no ingress device"
+  // from "could not ask"; it used to warn of the first when it was the
+  // second.
+  if (peers.kind !== 'ok') {
+    return <FetchErrorState kind={peers.kind} />;
+  }
+  const peerList = peers.value.peers;
   return <IngressPageView list={list.value} peers={peerList} isAdmin={me.isAdmin === true} />;
 }
 
