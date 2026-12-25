@@ -73,7 +73,11 @@ Ctrl-C, at which point the interface is removed.
 While the tunnel is up, this device also listens for session requests
 on its mesh IP at port 54110. The allowlist is the controller's peer
 set, and it follows peer join and leave. File transfer and messages
-are accepted from those peers. Commands run only with --session-exec.`,
+are accepted from those peers. Commands run only with --session-exec.
+
+With --screen this device's desktop is shared with those same peers: as
+VNC on the mesh IP at port 5900 and as a browser viewer at port 54111.
+"bamboo screens" opens the screens of your other devices.`,
 	RunE: runUp,
 }
 
@@ -255,6 +259,8 @@ func runUp(cmd *cobra.Command, _ []string) error {
 	defer daemonCancel()
 	startMeshSession(daemonCtx, priv, resp.GetSelf().GetIp(), cache)
 	startOperateDesk(daemonCtx, cli.Coordinator, session, resp.GetSelf().GetId())
+	startMeshScreen(daemonCtx, resp.GetSelf().GetIp(), resp.GetSelf().GetHostname(), cache)
+	startLocalScreens(daemonCtx, resp.GetSelf().GetHostname(), cache)
 
 	// onRelaysChanged is the §4 P2 multi-relay stage 4b-2 swap
 	// handler. When the controller pushes a fresh eligible-relay

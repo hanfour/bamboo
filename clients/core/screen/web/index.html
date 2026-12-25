@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="bamboo screens" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icon.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <title>bamboo screens</title>
+  </head>
+  <body>
+    <main id="library" hidden>
+      <header class="lib-head">
+        <div>
+          <h1>bamboo <span>screens</span></h1>
+          <p id="lib-sub"></p>
+        </div>
+        <button id="lib-refresh" class="ghost" type="button"></button>
+      </header>
+      <input id="lib-search" type="search" autocomplete="off" spellcheck="false" />
+      <section id="lib-grid" class="grid" aria-live="polite"></section>
+      <p id="lib-empty" class="empty" hidden></p>
+      <details class="help">
+        <summary id="help-title"></summary>
+        <div id="help-body"></div>
+      </details>
+    </main>
+
+    <div id="session" hidden>
+      <div id="stage" tabindex="0">
+        <canvas id="screen" width="1" height="1"></canvas>
+        <div id="host-pointer" hidden></div>
+      </div>
+
+      <nav id="bar" aria-label="Session controls">
+        <button id="bar-back" class="icon" type="button" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+        </button>
+        <span id="bar-name"></span>
+        <span id="bar-stats"></span>
+        <span class="sep"></span>
+        <select id="bar-quality"></select>
+        <button id="bar-scale" type="button"></button>
+        <button id="bar-keys" type="button" aria-haspopup="true"></button>
+        <button id="bar-clip" type="button"></button>
+        <button id="bar-kbd" type="button" hidden></button>
+        <button id="bar-full" type="button"></button>
+        <button id="bar-pin" class="icon" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg>
+        </button>
+      </nav>
+      <button id="bar-show" class="icon" type="button" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+      </button>
+
+      <div id="keys-pop" class="pop" hidden>
+        <button data-chord="ctrl-alt-del" type="button">Ctrl + Alt + Del</button>
+        <button data-key="Escape" type="button">Esc</button>
+        <button data-key="Tab" type="button">Tab</button>
+        <div class="row">
+          <button data-sticky="Control" type="button">Ctrl</button>
+          <button data-sticky="Alt" type="button">Alt</button>
+          <button data-sticky="Shift" type="button">Shift</button>
+          <button data-sticky="Super" type="button">Super</button>
+        </div>
+        <label class="check"><input id="opt-cmd" type="checkbox" /><span id="opt-cmd-label"></span></label>
+      </div>
+
+      <div id="clip-pop" class="pop" hidden>
+        <label id="clip-label" for="clip-text"></label>
+        <textarea id="clip-text" rows="5" spellcheck="false"></textarea>
+        <div class="row">
+          <button id="clip-send" class="primary" type="button"></button>
+          <button id="clip-type" type="button"></button>
+          <button id="clip-copy" type="button"></button>
+        </div>
+      </div>
+
+      <div id="overlay" hidden>
+        <div class="card">
+          <div id="overlay-spin" class="spin"></div>
+          <h2 id="overlay-title"></h2>
+          <p id="overlay-text"></p>
+          <form id="login" hidden>
+            <input id="login-user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" hidden />
+            <input id="login-pass" type="password" autocomplete="current-password" />
+            <button class="primary" type="submit"></button>
+          </form>
+          <div class="row">
+            <button id="overlay-retry" class="primary" type="button" hidden></button>
+            <button id="overlay-back" type="button" hidden></button>
+          </div>
+        </div>
+      </div>
+      <div id="toast" hidden></div>
+      <textarea id="soft-kbd" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" aria-hidden="true" tabindex="-1"></textarea>
+    </div>
+
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

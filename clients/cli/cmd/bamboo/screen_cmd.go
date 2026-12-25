@@ -1,0 +1,487 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"image/png"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"os"
+	"os/exec"
+	"runtime"
+	"strconv"
+	"strings"
+	"time"
+
+	clientsync "github.com/hanfour/bamboo/clients/cli/internal/sync"
+	"github.com/hanfour/bamboo/clients/core/rfb"
+	"github.com/hanfour/bamboo/clients/core/screen"
+	"github.com/spf13/cobra"
+)
+
+// screenPasswordEnv carries the screen password, so it does not show
+// in the process list the way a flag would.
+const screenPasswordEnv = "BAMBOO_SCREEN_PASSWORD"
+
+var (
+	flagUpScreen         bool
+	flagUpScreenDisplay  string
+	flagUpScreenXauth    string
+	flagUpScreenViewOnly bool
+	flagUpScreenPassFile string
+	flagUpScreensListen  string
+
+	flagScreenListen   string
+	flagScreenWeb      string
+	flagScreenDisplay  string
+	flagScreenXauth    string
+	flagScreenViewOnly bool
+	flagScreenPassFile string
+	flagScreenUser     string
+	flagScreenOut      string
+	flagScreensURL     string
+	flagScreensNoOpen  bool
+)
+
+var screenCmd = &cobra.Command{
+	Use:   "screen",
+	Short: "Share this device's screen, or capture another device's",
+}
+
+var screenServeCmd = &cobra.Command{
+	Use:   "serve",
+	Short: "Share a screen without joining a mesh",
+	Long: `Share a desktop on the given addresses: --listen speaks VNC (RFB 3.8)
+and --web serves the browser viewer. Use it to try screen sharing, or
+on a network you already trust. On a mesh, "bamboo up --screen" does
+the same and admits mesh devices only.
+
+--display names an X11 display such as ":0". Left empty, the running
+desktop session is found automatically. "--display test" shares a
+generated test picture instead, which needs no desktop at all.
+
+An address that is not a loopback address needs a password: set
+` + screenPasswordEnv + ` or --password-file.`,
+	Args: cobra.NoArgs,
+	RunE: runScreenServe,
+}
+
+var screenCaptureCmd = &cobra.Command{
+	Use:   "capture <device[:port]>",
+	Short: "Save a picture of a device's screen as PNG",
+	Long: `Connect to a shared screen, take one full picture, and write it as
+PNG to --output ("-" for standard output). The device is a mesh
+address or name; the port defaults to 5900.`,
+	Args: cobra.ExactArgs(1),
+	RunE: runScreenCapture,
+}
+
+var screensCmd = &cobra.Command{
+	Use:   "screens [device]",
+	Short: "Open the screens of your devices in the browser",
+	Long: `Open the viewer that "bamboo up" serves on this computer. It lists
+the devices on your mesh that share a screen: Linux devices running
+"bamboo up --screen", Macs with Screen Sharing turned on, and anything
+else that runs a VNC server. With a device name or address, that
+screen is opened directly.`,
+	Args: cobra.MaximumNArgs(1),
+	RunE: runScreens,
+}
+
+func init() {
+	upCmd.Flags().BoolVar(&flagUpScreen, "screen", false, "share this device's desktop with mesh peers (VNC on port 5900, browser viewer on port 54111)")
+	upCmd.Flags().StringVar(&flagUpScreenDisplay, "screen-display", "", "X11 display to share (default: the running desktop session)")
+	upCmd.Flags().StringVar(&flagUpScreenXauth, "screen-xauthority", "", "Xauthority file for --screen-display (default: found from the session)")
+	upCmd.Flags().BoolVar(&flagUpScreenViewOnly, "screen-view-only", false, "let peers watch the screen but not control it")
+	upCmd.Flags().StringVar(&flagUpScreenPassFile, "screen-password-file", "", "file holding a password viewers must give (or set "+screenPasswordEnv+")")
+	upCmd.Flags().StringVar(&flagUpScreensListen, "screens-listen", net.JoinHostPort("127.0.0.1", strconv.Itoa(screen.WebPort)), `loopback address of the local viewer ("off" to disable)`)
+
+	screenServeCmd.Flags().StringVar(&flagScreenListen, "listen", net.JoinHostPort("127.0.0.1", strconv.Itoa(screen.RFBPort)), `address for VNC clients ("off" to disable)`)
+	screenServeCmd.Flags().StringVar(&flagScreenWeb, "web", net.JoinHostPort("127.0.0.1", strconv.Itoa(screen.WebPort)), `address for the browser viewer ("off" to disable)`)
+	screenServeCmd.Flags().StringVar(&flagScreenDisplay, "display", "", `X11 display to share, or "test" for a test picture`)
+	screenServeCmd.Flags().StringVar(&flagScreenXauth, "xauthority", "", "Xauthority file for --display")
+	screenServeCmd.Flags().BoolVar(&flagScreenViewOnly, "view-only", false, "let viewers watch but not control")
+	screenServeCmd.Flags().StringVar(&flagScreenPassFile, "password-file", "", "file holding the password viewers must give")
+
+	screenCaptureCmd.Flags().StringVarP(&flagScreenOut, "output", "o", "screen.png", `PNG file to write, or "-"`)
+	screenCaptureCmd.Flags().StringVar(&flagScreenUser, "user", "", "user name, for a Mac")
+	screenCaptureCmd.Flags().StringVar(&flagScreenPassFile, "password-file", "", "file holding the screen's password")
+
+	screensCmd.Flags().StringVar(&flagScreensURL, "url", "http://"+net.JoinHostPort("127.0.0.1", strconv.Itoa(screen.WebPort)), "address of the local viewer")
+	screensCmd.Flags().BoolVar(&flagScreensNoOpen, "no-open", false, "print the address instead of opening a browser")
+
+	screenCmd.AddCommand(screenServeCmd, screenCaptureCmd)
+	rootCmd.AddCommand(screenCmd, screensCmd)
+}
+
+// screenPassword reads the password from file, or from the
+// environment when no file is named.
+func screenPassword(file string) (string, error) {
+	if file == "" {
+		return os.Getenv(screenPasswordEnv), nil
+	}
+	raw, err := os.ReadFile(file) //nolint:gosec // the operator names the file
+	if err != nil {
+		return "", fmt.Errorf("screen password: %w", err)
+	}
+	pw := strings.TrimRight(string(raw), "\r\n")
+	if pw == "" {
+		return "", fmt.Errorf("screen password: %s is empty", file)
+	}
+	return pw, nil
+}
+
+// openScreenBackend opens the display to share. "test" is a generated
+// picture that moves, for trying the viewer without a desktop.
+func openScreenBackend(display, xauthority string) (screen.Backend, error) {
+	if display == "test" {
+		s := screen.NewSynthetic(1280, 800)
+		s.Animate(50 * time.Millisecond)
+		return s, nil
+	}
+	return screen.OpenDisplay(display, xauthority)
+}
+
+// peerAddr returns a peer's mesh address without a prefix length.
+func peerAddr(ip string) (netip.Addr, bool) {
+	if i := strings.IndexByte(ip, '/'); i >= 0 {
+		ip = ip[:i]
+	}
+	a, err := netip.ParseAddr(strings.TrimSpace(ip))
+	return a.Unmap(), err == nil
+}
+
+// meshAllow admits the addresses of the peers the controller lists
+// right now, so a device that leaves the mesh loses access with it.
+func meshAllow(cache *clientsync.PeerCache) func(netip.Addr) (string, bool) {
+	return func(addr netip.Addr) (string, bool) {
+		_, peers := cache.Snapshot()
+		for _, p := range peers {
+			if a, ok := peerAddr(p.GetIp()); ok && a == addr {
+				name := p.GetHostname()
+				if name == "" {
+					name = addr.String()
+				}
+				return name, true
+			}
+		}
+		return "", false
+	}
+}
+
+func meshPeers(cache *clientsync.PeerCache) func() []screen.Peer {
+	return func() []screen.Peer {
+		_, peers := cache.Snapshot()
+		out := make([]screen.Peer, 0, len(peers))
+		for _, p := range peers {
+			a, ok := peerAddr(p.GetIp())
+			if !ok {
+				continue
+			}
+			out = append(out, screen.Peer{ID: p.GetId(), Name: p.GetHostname(), IP: a.String(), OS: p.GetOs()})
+		}
+		return out
+	}
+}
+
+// startMeshScreen shares the desktop on the mesh address for as long
+// as ctx lives. The desktop may not exist yet (a service starts
+// before anyone logs in) and may go away (logout), so the display is
+// opened in a loop. Failures are logged and never take the tunnel
+// down.
+func startMeshScreen(ctx context.Context, meshIP, name string, cache *clientsync.PeerCache) {
+	if !flagUpScreen {
+		return
+	}
+	addr, ok := peerAddr(meshIP)
+	if !ok {
+		slog.Warn("screen sharing", "err", fmt.Sprintf("mesh ip %q", meshIP))
+		return
+	}
+	password, err := screenPassword(flagUpScreenPassFile)
+	if err != nil {
+		slog.Warn("screen sharing", "err", err)
+		return
+	}
+	go func() {
+		waiting := false
+		for ctx.Err() == nil {
+			backend, err := openScreenBackend(flagUpScreenDisplay, flagUpScreenXauth)
+			if err != nil {
+				if !waiting {
+					slog.Info("screen sharing is waiting for a desktop session", "reason", err.Error())
+					waiting = true
+				}
+				sleepCtx(ctx, 5*time.Second)
+				continue
+			}
+			waiting = false
+			err = shareScreen(ctx, backend, shareConfig{
+				name:     name,
+				password: password,
+				viewOnly: flagUpScreenViewOnly,
+				rfbAddr:  net.JoinHostPort(addr.String(), strconv.Itoa(screen.RFBPort)),
+				webAddr:  net.JoinHostPort(addr.String(), strconv.Itoa(screen.WebPort)),
+				hosts:    []string{addr.String(), name},
+				allow:    meshAllow(cache),
+			})
+			if err != nil && ctx.Err() == nil {
+				slog.Warn("screen sharing stopped; retrying", "err", err)
+			}
+			sleepCtx(ctx, 2*time.Second)
+		}
+	}()
+}
+
+func sleepCtx(ctx context.Context, d time.Duration) {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+	case <-t.C:
+	}
+}
+
+type shareConfig struct {
+	name     string
+	password string
+	viewOnly bool
+	rfbAddr  string // "" disables
+	webAddr  string // "" disables
+	hosts    []string
+	allow    func(netip.Addr) (string, bool)
+}
+
+// shareScreen serves one backend until it fails or ctx ends, and
+// closes the backend.
+func shareScreen(ctx context.Context, backend screen.Backend, cfg shareConfig) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	host := screen.NewHost(backend, screen.HostConfig{Name: cfg.name, Password: cfg.password, ViewOnly: cfg.viewOnly})
+	errc := make(chan error, 3)
+	if cfg.rfbAddr != "" {
+		ln, err := net.Listen("tcp", cfg.rfbAddr)
+		if err != nil {
+			_ = backend.Close()
+			return err
+		}
+		slog.Info("screen shared", "vnc", ln.Addr().String(), "viewOnly", cfg.viewOnly, "password", cfg.password != "")
+		go func() { errc <- screen.ServeRFB(ctx, ln, host, cfg.allow) }()
+	}
+	if cfg.webAddr != "" {
+		ln, err := net.Listen("tcp", cfg.webAddr)
+		if err != nil {
+			cancel()
+			_ = backend.Close()
+			return err
+		}
+		slog.Info("screen shared", "web", "http://"+ln.Addr().String())
+		gw := screen.NewGateway(screen.GatewayConfig{
+			Host: host, Password: cfg.password, Allow: cfg.allow, Hosts: cfg.hosts, Name: cfg.name,
+		})
+		go func() { errc <- gw.Serve(ctx, ln) }()
+	}
+	go func() { errc <- host.Run(ctx) }()
+	err := <-errc
+	cancel()
+	return err
+}
+
+// startLocalScreens serves the viewer for this computer's own user
+// on a loopback address.
+func startLocalScreens(ctx context.Context, name string, cache *clientsync.PeerCache) {
+	addr := flagUpScreensListen
+	if addr == "" || addr == "off" {
+		return
+	}
+	ap, err := netip.ParseAddrPort(addr)
+	if err != nil || !ap.Addr().IsLoopback() {
+		slog.Warn("local screens viewer", "err", fmt.Sprintf("--screens-listen %q is not a loopback address", addr))
+		return
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		slog.Warn("local screens viewer", "addr", addr, "err", err)
+		return
+	}
+	slog.Info("screens viewer ready", "url", "http://"+ln.Addr().String())
+	gw := screen.NewGateway(screen.GatewayConfig{Peers: meshPeers(cache), Name: name})
+	go func() {
+		if err := gw.Serve(ctx, ln); err != nil && ctx.Err() == nil {
+			slog.Warn("local screens viewer ended", "err", err)
+		}
+	}()
+}
+
+func offAddr(s string) string {
+	if s == "off" {
+		return ""
+	}
+	return s
+}
+
+func isLoopbackListen(addr string) bool {
+	if addr == "" {
+		return true
+	}
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip, err := netip.ParseAddr(host)
+	return err == nil && ip.IsLoopback()
+}
+
+func runScreenServe(cmd *cobra.Command, _ []string) error {
+	password, err := screenPassword(flagScreenPassFile)
+	if err != nil {
+		return err
+	}
+	rfbAddr, webAddr := offAddr(flagScreenListen), offAddr(flagScreenWeb)
+	if rfbAddr == "" && webAddr == "" {
+		return errors.New("both --listen and --web are off; nothing to serve")
+	}
+	cfg := shareConfig{password: password, viewOnly: flagScreenViewOnly, rfbAddr: rfbAddr, webAddr: webAddr}
+	cfg.name, _ = os.Hostname()
+	if !isLoopbackListen(rfbAddr) || !isLoopbackListen(webAddr) {
+		if password == "" {
+			return fmt.Errorf("sharing beyond this computer needs a password: set %s or --password-file", screenPasswordEnv)
+		}
+		cfg.allow = func(a netip.Addr) (string, bool) { return a.String(), true }
+		if host, _, err := net.SplitHostPort(webAddr); err == nil && host != "" {
+			cfg.hosts = append(cfg.hosts, host)
+		}
+		cfg.hosts = append(cfg.hosts, cfg.name)
+	}
+	backend, err := openScreenBackend(flagScreenDisplay, flagScreenXauth)
+	if err != nil {
+		return err
+	}
+	return shareScreen(cmd.Context(), backend, cfg)
+}
+
+func runScreenCapture(cmd *cobra.Command, args []string) error {
+	target := args[0]
+	if _, _, err := net.SplitHostPort(target); err != nil {
+		target = net.JoinHostPort(strings.Trim(target, "[]"), strconv.Itoa(screen.RFBPort))
+	}
+	password, err := screenPassword(flagScreenPassFile)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(cmd.Context(), 30*time.Second)
+	defer cancel()
+	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", target)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+	if dl, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(dl)
+	}
+	var cred *rfb.Credentials
+	if password != "" || flagScreenUser != "" {
+		cred = &rfb.Credentials{Username: flagScreenUser, Password: password}
+	}
+	c, err := rfb.NewClient(conn, cred)
+	if err != nil {
+		var ae *rfb.AuthError
+		if errors.As(err, &ae) {
+			return fmt.Errorf("%s asks for a login: set %s or --password-file (and --user for a Mac): %w", target, screenPasswordEnv, err)
+		}
+		return err
+	}
+	if err := c.SetEncodings(-1, rfb.EncTight, rfb.EncZRLE, rfb.EncRaw); err != nil {
+		return err
+	}
+	if err := c.Request(false); err != nil {
+		return err
+	}
+	img := c.Image()
+	want := img.Bounds().Dx() * img.Bounds().Dy()
+	for got := 0; got < want; {
+		info, err := c.ReadUpdate()
+		if err != nil {
+			return err
+		}
+		if info.Resized {
+			img = c.Image()
+			want, got = img.Bounds().Dx()*img.Bounds().Dy(), 0
+			if err := c.Request(false); err != nil {
+				return err
+			}
+			continue
+		}
+		got += info.Area
+	}
+	out := cmd.OutOrStdout()
+	if flagScreenOut != "-" {
+		f, err := os.OpenFile(flagScreenOut, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600) //nolint:gosec // the operator names the file
+		if err != nil {
+			return err
+		}
+		defer func() { _ = f.Close() }()
+		out = f
+	}
+	if err := png.Encode(out, c.Image()); err != nil {
+		return err
+	}
+	if flagScreenOut != "-" {
+		b := c.Image().Bounds()
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "wrote %s (%d×%d)\n", flagScreenOut, b.Dx(), b.Dy())
+	}
+	return nil
+}
+
+func runScreens(cmd *cobra.Command, args []string) error {
+	base, err := url.Parse(flagScreensURL)
+	if err != nil || base.Host == "" {
+		return fmt.Errorf("--url %q is not an address", flagScreensURL)
+	}
+	ctx, cancel := context.WithTimeout(cmd.Context(), 3*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base.JoinPath("api/info").String(), nil)
+	if err != nil {
+		return err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("the viewer is not running at %s; start the tunnel with \"bamboo up\" first", flagScreensURL)
+	}
+	_ = resp.Body.Close()
+	if len(args) == 1 {
+		base.Fragment = "peer=" + url.QueryEscape(args[0])
+	}
+	target := base.String()
+	_, _ = fmt.Fprintln(cmd.OutOrStdout(), target)
+	if flagScreensNoOpen {
+		return nil
+	}
+	if err := openBrowser(cmd.Context(), target); err != nil {
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "open that address in a browser")
+	}
+	return nil
+}
+
+func openBrowser(ctx context.Context, target string) error {
+	var name string
+	var args []string
+	switch runtime.GOOS {
+	case "darwin":
+		name = "open"
+	case "windows":
+		name, args = "rundll32", []string{"url.dll,FileProtocolHandler"}
+	default:
+		name = "xdg-open"
+	}
+	return exec.CommandContext(ctx, name, append(args, target)...).Start() //nolint:gosec // fixed opener, URL built above
+}

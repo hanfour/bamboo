@@ -3,7 +3,10 @@ module github.com/hanfour/bamboo/clients/core
 go 1.25.7
 
 require (
+	github.com/hanfour/bamboo/apps/relay v0.0.0-20261103001130-549b92dae28c
 	github.com/hanfour/bamboo/proto v0.0.0-00010101000000-000000000000
+	github.com/jezek/xgb v1.3.1
+	github.com/klauspost/compress v1.21.0
 	github.com/vishvananda/netlink v1.3.1
 	golang.org/x/crypto v0.50.0
 	golang.org/x/sys v0.43.0

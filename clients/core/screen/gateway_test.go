@@ -1,0 +1,304 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package screen
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/hanfour/bamboo/clients/core/rfb"
+)
+
+func serveGateway(t *testing.T, cfg GatewayConfig) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(NewGateway(cfg))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func get(t *testing.T, url, host string) *http.Response {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if host != "" {
+		req.Host = host
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = resp.Body.Close() })
+	return resp
+}
+
+// openWS logs in on the gateway's WebSocket and returns the answer
+// and, when the login was accepted, the RFB byte stream.
+func openWS(t *testing.T, srv *httptest.Server, query string, in login) (status, net.Conn) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	t.Cleanup(cancel)
+	c, resp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws"+query, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
+	}
+	t.Cleanup(func() { _ = c.CloseNow() })
+	c.SetReadLimit(8 << 20)
+	raw, _ := json.Marshal(in)
+	if err := c.Write(ctx, websocket.MessageText, raw); err != nil {
+		t.Fatal(err)
+	}
+	typ, msg, err := c.Read(ctx)
+	if err != nil || typ != websocket.MessageText {
+		t.Fatalf("status message: type %v, err %v", typ, err)
+	}
+	var st status
+	if err := json.Unmarshal(msg, &st); err != nil {
+		t.Fatal(err)
+	}
+	if !st.OK {
+		return st, nil
+	}
+	return st, websocket.NetConn(ctx, c, websocket.MessageBinary)
+}
+
+func firstFrame(t *testing.T, conn net.Conn) *rfb.Client {
+	t.Helper()
+	c, err := rfb.NewClient(conn, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetEncodings(-1, rfb.EncTight, rfb.EncZRLE); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Request(false); err != nil {
+		t.Fatal(err)
+	}
+	b := c.Image().Bounds()
+	for got := 0; got < b.Dx()*b.Dy(); {
+		info, err := c.ReadUpdate()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got += info.Area
+	}
+	return c
+}
+
+func TestGatewayServesViewerAndInfo(t *testing.T) {
+	r := newRig(t, 320, 200, HostConfig{Name: "desk"})
+	srv := serveGateway(t, GatewayConfig{Host: r.h, Name: "desk"})
+
+	resp := get(t, srv.URL+"/", "")
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "app.js") {
+		t.Fatalf("viewer page: status %d", resp.StatusCode)
+	}
+	if csp := resp.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'self'") {
+		t.Errorf("Content-Security-Policy = %q", csp)
+	}
+	for _, f := range []string{"/app.js", "/rfb.js", "/inflate.js", "/keys.js", "/strings.js", "/style.css", "/icon.svg", "/manifest.webmanifest"} {
+		if resp := get(t, srv.URL+f, ""); resp.StatusCode != http.StatusOK {
+			t.Errorf("%s: status %d", f, resp.StatusCode)
+		}
+	}
+
+	var info map[string]any
+	if err := json.NewDecoder(get(t, srv.URL+"/api/info", "").Body).Decode(&info); err != nil {
+		t.Fatal(err)
+	}
+	if info["sharing"] != true || info["library"] != false || info["width"] != float64(320) {
+		t.Errorf("info = %v", info)
+	}
+}
+
+func TestGatewayRefusesForeignHostHeader(t *testing.T) {
+	srv := serveGateway(t, GatewayConfig{Hosts: []string{"desk"}})
+	if resp := get(t, srv.URL+"/api/info", "evil.example"); resp.StatusCode != http.StatusForbidden {
+		t.Errorf("foreign Host: status %d, want 403", resp.StatusCode)
+	}
+	if resp := get(t, srv.URL+"/api/info", "desk:54111"); resp.StatusCode != http.StatusOK {
+		t.Errorf("configured Host: status %d, want 200", resp.StatusCode)
+	}
+}
+
+func TestGatewayAllowDecidesWhoGetsIn(t *testing.T) {
+	deny := serveGateway(t, GatewayConfig{Allow: func(netip.Addr) (string, bool) { return "", false }})
+	if resp := get(t, deny.URL+"/", ""); resp.StatusCode != http.StatusForbidden {
+		t.Errorf("denied client: status %d, want 403", resp.StatusCode)
+	}
+}
+
+func TestGatewayRefusesCrossOriginWebSocket(t *testing.T) {
+	r := newRig(t, 64, 64, HostConfig{})
+	srv := serveGateway(t, GatewayConfig{Host: r.h})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c, resp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws", &websocket.DialOptions{
+		HTTPHeader: http.Header{"Origin": {"http://evil.example"}},
+	})
+	if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
+	}
+	if err == nil {
+		_ = c.CloseNow()
+		t.Fatal("a page from another origin opened the screen socket")
+	}
+}
+
+func TestGatewayLocalScreen(t *testing.T) {
+	r := newRig(t, 320, 200, HostConfig{})
+	srv := serveGateway(t, GatewayConfig{Host: r.h})
+	st, conn := openWS(t, srv, "", login{})
+	if !st.OK {
+		t.Fatalf("status = %+v", st)
+	}
+	c := firstFrame(t, conn)
+	img := c.Image()
+	if img.Bounds().Dx() != 320 || img.Bounds().Dy() != 200 {
+		t.Fatalf("size = %v", img.Bounds())
+	}
+	if err := c.Key(true, 'a'); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for len(r.b.Keys()) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the key did not reach the screen")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestGatewayLocalPassword(t *testing.T) {
+	r := newRig(t, 64, 64, HostConfig{Password: "hunter22"})
+	srv := serveGateway(t, GatewayConfig{Host: r.h, Password: "hunter22"})
+	if st, _ := openWS(t, srv, "", login{}); st.OK || st.Error != "auth" || st.Rejected {
+		t.Errorf("no password: %+v", st)
+	}
+	if st, _ := openWS(t, srv, "", login{Password: "wrong"}); st.OK || st.Error != "auth" || !st.Rejected {
+		t.Errorf("wrong password: %+v", st)
+	}
+	st, conn := openWS(t, srv, "", login{Password: "hunter22"})
+	if !st.OK {
+		t.Fatalf("right password: %+v", st)
+	}
+	firstFrame(t, conn)
+}
+
+func TestGatewayWithoutScreenDeniesLocal(t *testing.T) {
+	srv := serveGateway(t, GatewayConfig{Peers: func() []Peer { return nil }})
+	if st, _ := openWS(t, srv, "", login{}); st.Error != "denied" {
+		t.Errorf("status = %+v", st)
+	}
+}
+
+// remoteRig is a password-protected screen on a loopback port, and a
+// library gateway that knows it as the peer "far".
+func remoteRig(t *testing.T) (*rig, *httptest.Server) {
+	t.Helper()
+	r := newRig(t, 200, 120, HostConfig{Password: "s3cret"})
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = ServeRFB(r.ctx, ln, r.h, nil) }()
+	srv := serveGateway(t, GatewayConfig{
+		Peers: func() []Peer {
+			return []Peer{{ID: "p1", Name: "far", IP: "100.64.0.9"}, {ID: "p2", Name: "gone", IP: "100.64.0.10"}}
+		},
+		Dial: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			if addr != "100.64.0.9:5900" {
+				return nil, &net.OpError{Op: "dial", Err: context.DeadlineExceeded}
+			}
+			return (&net.Dialer{}).DialContext(ctx, network, ln.Addr().String())
+		},
+	})
+	return r, srv
+}
+
+func TestGatewayBridgesToPeer(t *testing.T) {
+	r, srv := remoteRig(t)
+	if st, _ := openWS(t, srv, "?peer=far", login{}); st.Error != "auth" || st.Rejected {
+		t.Errorf("no password: %+v", st)
+	}
+	if st, _ := openWS(t, srv, "?peer=far", login{Password: "nope"}); st.Error != "auth" || !st.Rejected {
+		t.Errorf("wrong password: %+v", st)
+	}
+	st, conn := openWS(t, srv, "?peer=100.64.0.9", login{Password: "s3cret"})
+	if !st.OK {
+		t.Fatalf("right password: %+v", st)
+	}
+	c := firstFrame(t, conn)
+	if err := c.Pointer(7, 9, 1); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		x, y, b := r.b.PointerState()
+		if x == 7 && y == 9 && b == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the pointer did not reach the peer's screen")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestGatewayBridgeLimits(t *testing.T) {
+	_, srv := remoteRig(t)
+	cases := map[string]string{
+		"?peer=10.0.0.1":            "denied", // not a mesh device
+		"?peer=far&port=22":         "denied", // not a screen port
+		"?peer=far&port=notanumber": "denied",
+		"?peer=gone":                "unreachable",
+	}
+	for q, want := range cases {
+		if st, _ := openWS(t, srv, q, login{}); st.Error != want {
+			t.Errorf("%s: %+v, want error %q", q, st, want)
+		}
+	}
+}
+
+func TestGatewayPeerList(t *testing.T) {
+	_, srv := remoteRig(t)
+	var peers []peerStatus
+	if err := json.NewDecoder(get(t, srv.URL+"/api/peers", "").Body).Decode(&peers); err != nil {
+		t.Fatal(err)
+	}
+	if len(peers) != 2 || peers[0].Screen != "vnc" || peers[1].Screen != "" {
+		t.Errorf("peers = %+v", peers)
+	}
+}
+
+func TestServeRFBAllowList(t *testing.T) {
+	r := newRig(t, 64, 64, HostConfig{})
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = ServeRFB(r.ctx, ln, r.h, func(netip.Addr) (string, bool) { return "", false }) }()
+	conn, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	if n, err := conn.Read(make([]byte, 12)); err == nil {
+		t.Fatalf("a refused client was sent %d bytes of greeting", n)
+	}
+}

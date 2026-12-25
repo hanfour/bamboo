@@ -11,6 +11,7 @@ bamboo is a WireGuard-based mesh VPN with:
 - **Code-first ACLs** — manage policy via Terraform, Pulumi, and GitOps.
 - **AI-assisted security** — anomaly detection and least-privilege ACL recommendations.
 - **APAC-first infrastructure** — relay servers in Taipei, Tokyo, Singapore.
+- **Screens** — open any device's desktop from a browser or any VNC app, peer to peer over the mesh ([design](docs/design/2026-12-25-screens.md)).
 
 ## Repository Layout
 
