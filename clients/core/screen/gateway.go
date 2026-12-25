@@ -92,6 +92,8 @@ type GatewayConfig struct {
 	// FilesOwner, when set, is the user and group given to received
 	// files.
 	FilesOwner *[2]int
+	// Audio is the sound of Host's desktop. Nil sends none.
+	Audio *AudioSource
 	// Dial reaches other devices. Nil means a plain TCP dial.
 	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
 	// Logger receives connection events. Nil means slog.Default.
@@ -140,6 +142,7 @@ func NewGateway(cfg GatewayConfig) *Gateway {
 	g.mux.HandleFunc("GET /api/thumb", g.thumb)
 	g.mux.HandleFunc("GET /ws", g.ws)
 	g.mux.HandleFunc("POST /api/files", g.files)
+	g.mux.HandleFunc("GET /audio", g.audio)
 	return g
 }
 
@@ -212,6 +215,7 @@ func (g *Gateway) info(w http.ResponseWriter, _ *http.Request) {
 		out["viewOnly"] = g.cfg.Host.cfg.ViewOnly
 		out["viewers"] = g.cfg.Host.Viewers()
 		out["files"] = g.cfg.Files != "" && !g.cfg.Host.cfg.ViewOnly
+		out["audio"] = g.cfg.Audio != nil
 	}
 	writeJSON(w, out)
 }
@@ -521,7 +525,8 @@ type login struct {
 type status struct {
 	OK bool `json:"ok"`
 	// Error is "auth" when a login is needed or was refused, else
-	// "unreachable" or "denied".
+	// "unreachable" or "denied". The sound endpoint also answers
+	// "noaudio".
 	Error string `json:"error,omitempty"`
 	// NeedUsername is set when the device wants a user name too.
 	NeedUsername bool   `json:"needUsername,omitempty"`
