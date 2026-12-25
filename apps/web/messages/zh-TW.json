@@ -153,7 +153,8 @@
       "reject": "拒絕",
       "working": "處理中…",
       "requestedBy": "{actor} 申請",
-      "registered": "{when} 註冊"
+      "registered": "{when} 註冊",
+      "rejectConfirm": "確定拒絕？"
     },
     "search": "搜尋主機名稱或標籤",
     "columns": {
@@ -836,7 +837,9 @@
     "loading": "載入中…",
     "errorTitle": "這個頁面無法顯示",
     "errorText": "載入或儲存時發生問題。其他內容沒有被更動，請再試一次。",
-    "retry": "再試一次"
+    "retry": "再試一次",
+    "requestFailed": "請求沒有送達伺服器。請檢查連線後再試一次。",
+    "copyFailed": "沒有複製成功，請手動選取"
   },
   "fetchError": {
     "unauthorized": {

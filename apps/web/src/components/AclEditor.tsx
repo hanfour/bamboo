@@ -5,6 +5,7 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { useCopy } from '@/hooks/useCopy';
 import {
   rollbackPolicyAction,
   setPolicyAction,
@@ -802,14 +803,9 @@ function ExampleCard({
   onLoad: (code: string) => void;
 }) {
   const t = useTranslations('acl.examples');
-  const [copied, setCopied] = useState(false);
-
-  function copy() {
-    void navigator.clipboard.writeText(code).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
-  }
+  const tc = useTranslations('common');
+  const { copied, failed, copy: copyText } = useCopy();
+  const copy = () => void copyText(code);
 
   return (
     <article className="space-y-2 rounded-2xl p-4 bg-ink-900">
@@ -828,7 +824,7 @@ function ExampleCard({
             onClick={copy}
             className="rounded-full bg-[#777]/20 px-2.5 py-1 text-xs text-bamboo-100 transition-colors hover:bg-[#777]/30 hover:text-bamboo-50"
           >
-            {copied ? t('copied') : t('copy')}
+            {copied ? t('copied') : failed ? tc('copyFailed') : t('copy')}
           </button>
           <button
             type="button"

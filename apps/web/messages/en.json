@@ -153,7 +153,8 @@
       "reject": "Reject",
       "working": "Working…",
       "requestedBy": "from {actor}",
-      "registered": "registered {when}"
+      "registered": "registered {when}",
+      "rejectConfirm": "Reject for good?"
     },
     "search": "Search hostname or tag",
     "columns": {
@@ -836,7 +837,9 @@
     "loading": "Loading…",
     "errorTitle": "This page could not be shown",
     "errorText": "Something went wrong while loading or saving. Nothing else was changed; try again.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "requestFailed": "The request did not reach the server. Check the connection and try again.",
+    "copyFailed": "Not copied — select it by hand"
   },
   "fetchError": {
     "unauthorized": {

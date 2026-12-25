@@ -2,7 +2,8 @@
 
 'use client';
 
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useAction } from '@/hooks/useAction';
 import { useTranslations } from 'next-intl';
 import { deletePeerAction, setPeerStatusAction } from '@/lib/actions';
 import type { Peer } from '@/lib/types';
@@ -20,27 +21,34 @@ import type { Peer } from '@/lib/types';
 export function PeerRowMenu({ peer }: { peer: Peer }) {
  const t = useTranslations('peers.rowMenu');
  const [open, setOpen] = useState(false);
- const [error, setError] = useState<string | null>(null);
+ const tc = useTranslations('common');
  const [confirmDelete, setConfirmDelete] = useState(false);
- const [pending, startTransition] = useTransition();
+ // Which action is running is part of the state; see lib/action.
+ const act = useAction<'toggle' | 'delete'>(tc('requestFailed'));
+ const { error, running, reset } = act;
+ const pending = running !== null;
  const wrapperRef = useRef<HTMLDivElement>(null);
 
  const isDisabled = peer.status === 'disabled';
 
  useEffect(() => {
  if (!open) return;
+ // While an action is on its way the menu stays: closing it would
+ // not stop the action, and its failure would be written to a menu
+ // nobody sees and cleared when it is opened again.
+ if (pending) return;
  function onClickOutside(e: MouseEvent) {
  if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
  setOpen(false);
  setConfirmDelete(false);
- setError(null);
+ reset();
  }
  }
  function onKey(e: KeyboardEvent) {
  if (e.key === 'Escape') {
  setOpen(false);
  setConfirmDelete(false);
- setError(null);
+ reset();
  }
  }
  document.addEventListener('mousedown', onClickOutside);
@@ -49,34 +57,24 @@ export function PeerRowMenu({ peer }: { peer: Peer }) {
  document.removeEventListener('mousedown', onClickOutside);
  document.removeEventListener('keydown', onKey);
  };
- }, [open]);
+ }, [open, pending, reset]);
 
  function runToggleStatus(e: React.MouseEvent) {
  e.stopPropagation();
- setError(null);
- startTransition(async () => {
  const next = isDisabled ? 'online' : 'disabled';
- const res = await setPeerStatusAction(peer.id, next);
- if (res.ok) {
- setOpen(false);
- } else {
- setError(res.error);
- }
- });
+ void act.run('toggle', () => setPeerStatusAction(peer.id, next), () => setOpen(false));
  }
 
  function runDelete(e: React.MouseEvent) {
  e.stopPropagation();
- setError(null);
- startTransition(async () => {
- const res = await deletePeerAction(peer.id);
- if (res.ok) {
+ void act.run(
+ 'delete',
+ () => deletePeerAction(peer.id),
+ () => {
  setOpen(false);
  setConfirmDelete(false);
- } else {
- setError(res.error);
- }
- });
+ },
+ );
  }
 
  return (
@@ -85,9 +83,10 @@ export function PeerRowMenu({ peer }: { peer: Peer }) {
  type="button"
  onClick={(e) => {
  e.stopPropagation();
+ if (pending) return;
  setOpen((v) => !v);
  setConfirmDelete(false);
- setError(null);
+ reset();
  }}
  onKeyDown={(e) => {
  // Prevent row's keyboard handler (Enter/Space → onSelect)
@@ -129,7 +128,7 @@ export function PeerRowMenu({ peer }: { peer: Peer }) {
  disabled={pending}
  className="block w-full px-3 py-2 text-left text-bamboo-100 transition-colors hover:bg-ink-900 hover:text-bamboo-50 disabled:opacity-50"
  >
- {pending && !confirmDelete
+ {running === 'toggle'
  ? t('working')
  : isDisabled
  ? t('enable')
@@ -147,14 +146,14 @@ export function PeerRowMenu({ peer }: { peer: Peer }) {
  disabled={pending}
  className="flex-1 rounded border border-red-900/50 bg-red-900/20 px-2 py-1 text-xs font-medium text-red-300 transition-colors hover:bg-red-900/30 disabled:opacity-50"
  >
- {pending ? t('working') : t('confirmYes')}
+ {running === 'delete' ? t('working') : t('confirmYes')}
  </button>
  <button
  type="button"
  onClick={(e) => {
  e.stopPropagation();
  setConfirmDelete(false);
- setError(null);
+ reset();
  }}
  disabled={pending}
  className="flex-1 rounded-full bg-[#777]/20 px-2 py-1 text-xs text-bamboo-200/80 transition-colors hover:bg-[#777]/30 hover:text-bamboo-50 disabled:opacity-50"
@@ -170,7 +169,7 @@ export function PeerRowMenu({ peer }: { peer: Peer }) {
  onClick={(e) => {
  e.stopPropagation();
  setConfirmDelete(true);
- setError(null);
+ reset();
  }}
  disabled={pending}
  className="block w-full px-3 py-2 text-left text-bamboo-100 transition-colors hover:bg-red-900/20 hover:text-red-300 disabled:opacity-50"

@@ -4,6 +4,7 @@
 
 import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { useCopy } from '@/hooks/useCopy';
 import { QRCodeSVG } from 'qrcode.react';
 import { mintPreAuthKeyAction } from '@/lib/actions';
 import { parseTagList } from '@/lib/tags';
@@ -357,18 +358,9 @@ function CopyableField({
  multiline?: boolean;
 }) {
  const t = useTranslations('peers.newPeer');
- const [copied, setCopied] = useState(false);
-
- async function copy() {
- try {
- await navigator.clipboard.writeText(value);
- setCopied(true);
- setTimeout(() => setCopied(false), 1500);
- } catch {
- // Clipboard API can fail in non-secure contexts; the value
- // is still visible for manual copy, no need to alert.
- }
- }
+ const tc = useTranslations('common');
+ const { copied, failed, copy: copyText } = useCopy();
+ const copy = () => void copyText(value);
 
  return (
  <div className="space-y-1">
@@ -400,7 +392,7 @@ function CopyableField({
  onClick={copy}
  className="rounded border border-bamboo-200/30 px-2 text-xs text-bamboo-100 hover:bg-zinc-50 dark:text-bamboo-100"
  >
- {copied ? t('copied') : t('copy')}
+ {copied ? t('copied') : failed ? tc('copyFailed') : t('copy')}
  </button>
  </div>
  </div>

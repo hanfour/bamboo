@@ -4,6 +4,7 @@
 
 import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { useCopy } from '@/hooks/useCopy';
 
 import { inviteUserAction } from '@/lib/actions';
 import { useDialogA11y } from '@/hooks/useDialogA11y';
@@ -278,18 +279,9 @@ function CopyableField({
  secret?: boolean;
 }) {
  const t = useTranslations('users.newInvite');
- const [copied, setCopied] = useState(false);
-
- async function copy() {
- try {
- await navigator.clipboard.writeText(value);
- setCopied(true);
- setTimeout(() => setCopied(false), 1500);
- } catch {
- // Clipboard API can fail in non-secure contexts; the value is
- // still visible for manual copy.
- }
- }
+ const tc = useTranslations('common');
+ const { copied, failed, copy: copyText } = useCopy();
+ const copy = () => void copyText(value);
 
  return (
  <div className="space-y-1">
@@ -311,7 +303,7 @@ function CopyableField({
  onClick={copy}
  className="rounded-full bg-[#777]/20 px-2 text-xs text-bamboo-100 transition-colors hover:bg-[#777]/30 hover:text-bamboo-50"
  >
- {copied ? t('copied') : t('copy')}
+ {copied ? t('copied') : failed ? tc('copyFailed') : t('copy')}
  </button>
  </div>
  </div>

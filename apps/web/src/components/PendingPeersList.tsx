@@ -2,7 +2,8 @@
 
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useState } from 'react';
+import { useAction } from '@/hooks/useAction';
 import { useTranslations } from 'next-intl';
 import type { Peer } from '@/lib/types';
 import { approvePeerAction, rejectPeerAction } from '@/lib/actions';
@@ -48,23 +49,18 @@ export function PendingPeersList({ peers }: { peers: Peer[] }) {
 
 function PendingPeerRow({ peer, isLast }: { peer: Peer; isLast: boolean }) {
   const t = useTranslations('peers.pending');
-  const [error, setError] = useState<string | null>(null);
-  // useTransition wraps the server action so the row can show a
-  // pending state without blocking the rest of the UI; we don't
-  // distinguish approve-pending from reject-pending in the spinner
-  // because clicking either while the other is in-flight is a
-  // user-error case (debounce to one click at a time).
-  const [isPending, startTransition] = useTransition();
+  const tc = useTranslations('common');
+  // Which of the two is running is part of the state, so each button
+  // shows its own progress; see lib/action.
+  const act = useAction<'approve' | 'reject'>(tc('requestFailed'));
+  const { error, running } = act;
+  const isPending = running !== null;
+  // Rejecting takes the device off this list for good, so it asks once.
+  const [confirmReject, setConfirmReject] = useState(false);
 
   const submit = (verb: 'approve' | 'reject') => {
-    setError(null);
-    startTransition(async () => {
-      const action = verb === 'approve' ? approvePeerAction : rejectPeerAction;
-      const r = await action(peer.id);
-      if (!r.ok) {
-        setError(r.error);
-      }
-    });
+    setConfirmReject(false);
+    void act.run(verb, () => (verb === 'approve' ? approvePeerAction : rejectPeerAction)(peer.id));
   };
 
   // 2px bamboo-400 left stripe — same affordance the sidebar active
@@ -117,11 +113,12 @@ function PendingPeerRow({ peer, isLast }: { peer: Peer; isLast: boolean }) {
       <div className="flex shrink-0 items-center gap-2">
         <button
           type="button"
-          onClick={() => submit('reject')}
+          onClick={() => (confirmReject ? submit('reject') : setConfirmReject(true))}
+          onBlur={() => setConfirmReject(false)}
           disabled={isPending}
           className="rounded-full bg-[#777]/20 px-3 py-1.5 text-xs text-bamboo-200/80 transition-colors hover:bg-[#777]/30 hover:text-bamboo-50 focus:outline-none focus-visible:ring-1 focus-visible:ring-bamboo-400 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {t('reject')}
+          {running === 'reject' ? t('working') : confirmReject ? t('rejectConfirm') : t('reject')}
         </button>
         <button
           type="button"
@@ -129,7 +126,7 @@ function PendingPeerRow({ peer, isLast }: { peer: Peer; isLast: boolean }) {
           disabled={isPending}
           className="rounded-full bg-bamboo-50 px-4 py-1.5 text-xs font-medium text-ink-950 transition-colors hover:bg-bamboo-100 focus:outline-none focus-visible:ring-1 focus-visible:ring-bamboo-400 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {isPending ? t('working') : t('approve')}
+          {running === 'approve' ? t('working') : t('approve')}
         </button>
       </div>
     </div>

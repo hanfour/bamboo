@@ -4,6 +4,7 @@
 
 import { useState, useTransition } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
+import { writeClipboard } from '@/hooks/useCopy';
 import {
   approveIngressAction,
   createIngressAction,
@@ -221,13 +222,7 @@ function TokenPanel({ list, peers, onError }: { list: IngressList; peers: Peer[]
   }
 
   async function copy(token: string) {
-    try {
-      if (!navigator.clipboard) throw new Error('clipboard unavailable');
-      await navigator.clipboard.writeText(token);
-      setCopyFailed(false);
-    } catch {
-      setCopyFailed(true);
-    }
+    setCopyFailed(!(await writeClipboard(token)));
   }
 
   return (

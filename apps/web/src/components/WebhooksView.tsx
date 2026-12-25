@@ -4,6 +4,7 @@
 
 import { useState, useTransition } from 'react';
 import { useTranslations } from 'next-intl';
+import { useCopy } from '@/hooks/useCopy';
 import {
   createWebhookAction,
   deleteWebhookAction,
@@ -348,14 +349,9 @@ function TestResultBanner({ result }: { result: WebhookTestResult }) {
 // secret.
 function SecretRevealModal({ mint, onClose }: { mint: MintedSecret; onClose: () => void }) {
   const t = useTranslations('webhooks.secretModal');
-  const [copied, setCopied] = useState(false);
-
-  function copy() {
-    void navigator.clipboard.writeText(mint.secret).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
-  }
+  const tc = useTranslations('common');
+  const { copied, failed, copy: copyText } = useCopy();
+  const copy = () => void copyText(mint.secret);
 
   return (
     <div
@@ -392,7 +388,7 @@ function SecretRevealModal({ mint, onClose }: { mint: MintedSecret; onClose: () 
             onClick={copy}
             className="rounded-full bg-[#777]/20 px-4 py-1.5 text-[13px] text-bamboo-100 transition-colors hover:bg-[#777]/30 hover:text-bamboo-50"
           >
-            {copied ? t('copied') : t('copy')}
+            {copied ? t('copied') : failed ? tc('copyFailed') : t('copy')}
           </button>
           <button
             type="button"
