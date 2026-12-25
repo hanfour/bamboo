@@ -7,11 +7,13 @@
   --line: #dfe4e1;
   --text: #121614;
   --muted: #5d6762;
-  --faint: #8a938e;
+  /* The quietest text still has to be readable: 4.5:1 on page, card
+     and raised alike. */
+  --faint: #66706a;
   --accent: #14804f;
   --on-accent: #ffffff;
   --accent-soft: rgba(20, 128, 79, 0.12);
-  --warn: #a86400;
+  --warn: #975a00;
   --bad: #b3372c;
   --focus: #14804f;
   --shadow: 0 1px 2px rgba(16, 24, 20, 0.06), 0 8px 24px rgba(16, 24, 20, 0.06);
@@ -34,7 +36,7 @@
     --line: #262d29;
     --text: #eef3f0;
     --muted: #a3ada8;
-    --faint: #6f7a74;
+    --faint: #8a958f;
     --accent: #4fd08c;
     --on-accent: #06140c;
     --accent-soft: rgba(79, 208, 140, 0.14);
@@ -115,6 +117,25 @@ svg {
   flex: none;
 }
 
+/* A control may look smaller than 44 x 44, but it takes a press over
+   that much: the area reaches past the edge it is drawn with. */
+.icon,
+#bar button {
+  position: relative;
+}
+.icon::after,
+#bar button::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+#bar button::after {
+  inset: -5px 0;
+}
+#bar button.icon::after {
+  inset: -5px;
+}
+
 .icon svg {
   width: 18px;
   height: 18px;
@@ -185,8 +206,8 @@ h1 span {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 38px;
-  padding: 0 10px 0 12px;
+  height: 44px;
+  padding: 0 12px 0 14px;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--card);
@@ -436,6 +457,7 @@ kbd {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-height: 44px;
   padding: 9px 14px;
   border-radius: 10px;
   background: transparent;
@@ -1034,6 +1056,27 @@ kbd {
   kbd {
     display: none;
   }
+  /* Under a finger every button is at least 44 high: the choices in
+     the panels and the password screen as well. */
+  button {
+    min-height: 44px;
+  }
+  /* Under a finger the controls are as large as the area they take. */
+  .icon {
+    width: 44px;
+    height: 44px;
+  }
+  #bar button {
+    height: 44px;
+  }
+  #bar button.icon {
+    width: 44px;
+  }
+  .icon::after,
+  #bar button::after,
+  #bar button.icon::after {
+    inset: 0;
+  }
 }
 
 /* A window too narrow for words keeps the icons. */
@@ -1127,4 +1170,10 @@ kbd {
     transition: none;
     animation: none;
   }
+}
+
+/* The buttons that decide a session (Connect, Try again, All screens)
+   take a full-size press with a mouse as well. */
+#overlay button {
+  min-height: 44px;
 }
