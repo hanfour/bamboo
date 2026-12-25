@@ -134,11 +134,7 @@ func NewGateway(cfg GatewayConfig) *Gateway {
 	if g.cfg.Dial == nil {
 		g.cfg.Dial = (&net.Dialer{}).DialContext
 	}
-	static, err := fs.Sub(webFiles, "web")
-	if err != nil {
-		panic(err) // the directory is embedded at build time
-	}
-	g.mux.Handle("GET /", http.FileServerFS(static))
+	g.mux.HandleFunc("GET /", serveStatic)
 	g.mux.HandleFunc("GET /api/info", g.info)
 	g.mux.HandleFunc("GET /api/peers", g.peers)
 	g.mux.HandleFunc("GET /api/thumb", g.thumb)

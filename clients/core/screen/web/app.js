@@ -7,6 +7,7 @@ import { RFB } from './rfb.js';
 import { Keyboard, KEYSYM, charKeysym } from './keys.js';
 import { STRINGS } from './strings.js';
 import { AudioPlayer } from './audio.js';
+import { machine } from './machine.js';
 
 const $ = (id) => document.getElementById(id);
 const lang = (navigator.language || 'en').toLowerCase().startsWith('zh') ? 'zh' : 'en';
@@ -41,6 +42,15 @@ let info = { library: false, sharing: false, name: '' };
 
 // ---------------------------------------------------------------- library
 
+// The device list: "loading" until the first answer, then "ready" or
+// "failed". A later refresh that fails keeps the list it had and
+// only says so, which is why there is no way back to "loading".
+const libraryState = machine(
+  'library',
+  { loading: ['ready', 'failed'], ready: ['ready', 'failed'], failed: ['ready', 'failed'] },
+  'loading',
+);
+
 const library = {
   peers: [],
   thumbs: new Map(),
@@ -50,6 +60,7 @@ const library = {
     $('session').hidden = true;
     $('library').hidden = false;
     document.title = 'bamboo screens';
+    this.render();
     this.load();
     clearInterval(this.timer);
     this.timer = setInterval(() => document.hidden || this.load(), 10000);
@@ -65,9 +76,9 @@ const library = {
       const res = await fetch('api/peers', { cache: 'no-store' });
       if (!res.ok) throw new Error(String(res.status));
       this.peers = await res.json();
-      this.failed = false;
+      libraryState.to('ready');
     } catch {
-      this.failed = true;
+      libraryState.to('failed');
     }
     this.render();
   },
@@ -133,7 +144,25 @@ const library = {
     return b;
   },
 
+  // skeleton fills the page with the shape of what is coming, so the
+  // first paint is the page and nothing jumps when the list arrives.
+  skeleton() {
+    const cards = [];
+    for (let i = 0; i < 4; i++) {
+      const d = document.createElement('div');
+      d.className = 'device skeleton';
+      d.innerHTML = '<div class="thumb"></div><div class="text"><div class="name">&nbsp;</div><div class="meta">&nbsp;</div></div>';
+      cards.push(d);
+    }
+    $('lib-grid').replaceChildren(...cards);
+    $('lib-grid').setAttribute('aria-busy', 'true');
+    $('lib-sub').textContent = t('libLoading');
+  },
+
   render() {
+    if (libraryState.is('loading')) return this.skeleton();
+    $('lib-grid').removeAttribute('aria-busy');
+    const failed = libraryState.is('failed');
     const q = $('lib-search').value.trim().toLowerCase();
     const list = this.peers
       .filter((p) => !q || (p.name || '').toLowerCase().includes(q) || p.ip.includes(q))
@@ -147,12 +176,12 @@ const library = {
     $('lib-off-title').hidden = !off.length;
     $('lib-off-title').textContent = t('groupOff', String(off.length));
     const ready = this.peers.filter((p) => p.screen).length;
-    $('lib-sub').textContent = this.failed ? t('libFailed') : t('libCount', String(ready), String(this.peers.length));
-    $('lib-sub').classList.toggle('bad', !!this.failed);
-    $('lib-empty').hidden = list.length > 0;
+    $('lib-sub').textContent = failed ? t('libFailed') : t('libCount', String(ready), String(this.peers.length));
+    $('lib-sub').classList.toggle('bad', failed);
+    $('lib-empty').hidden = list.length > 0 || failed;
     $('lib-empty-text').textContent = this.peers.length ? t('libNoMatch') : t('libEmpty');
     // With nothing to open, the instructions are what the page is for.
-    if (!ready && !q) document.querySelector('.help').open = true;
+    if (!ready && !q && !failed) document.querySelector('.help').open = true;
   },
 };
 
@@ -163,13 +192,73 @@ const OS_NAMES = { linux: 'Linux', darwin: 'macOS', windows: 'Windows', ios: 'iO
 const stage = $('stage');
 const canvas = $('screen');
 
+// One connection to a screen, from the moment a device is chosen:
+//
+//   idle          no device is open
+//   connecting    the socket is opening, or the RFB handshake runs
+//   login         the device asks for a password
+//   live          the picture is on the screen
+//   reconnecting  a live connection broke; waiting to try again
+//   failed        gave up; the reader decides what is next
+//
+// What the overlay shows follows from the state alone (showSession).
+const SESSION_MOVES = {
+  idle: ['connecting'],
+  connecting: ['login', 'live', 'reconnecting', 'failed', 'idle'],
+  login: ['connecting', 'idle'],
+  live: ['reconnecting', 'failed', 'idle'],
+  reconnecting: ['connecting', 'failed', 'idle'],
+  failed: ['connecting', 'idle'],
+};
+// A handshake that has not finished by now will not.
+const HANDSHAKE_MS = 20000;
+let handshakeTimer = 0;
+
+function showSession(state, prev, d) {
+  clearTimeout(handshakeTimer);
+  $('session').setAttribute('aria-busy', String(state === 'connecting' || state === 'reconnecting'));
+  switch (state) {
+    case 'connecting':
+      // After a break the card keeps saying "reconnecting" instead of
+      // flicking between two titles.
+      overlay.busy(t(d.again ? 'reconnecting' : 'connecting'), session.title());
+      handshakeTimer = setTimeout(() => {
+        session.teardown();
+        sessionState.to('failed', { title: t('unreachableTitle'), text: t('unreachableText'), retry: true, detail: t('timedOut') });
+      }, HANDSHAKE_MS);
+      break;
+    case 'reconnecting':
+      overlay.busy(t('reconnecting'), session.title());
+      break;
+    case 'login':
+      overlay.login(d.needUser, d.rejected, d.mac);
+      break;
+    case 'failed':
+      overlay.error(d.title, d.text, d.retry, d.detail);
+      break;
+    case 'live':
+      overlay.hide();
+      sound.resume();
+      stage.focus({ preventScroll: true });
+      break;
+    default:
+      overlay.hide();
+  }
+}
+const sessionState = machine('session', SESSION_MOVES, 'idle', showSession);
+
 const session = {
   peer: null, // null: this gateway's own screen
   ws: null,
   rfb: null,
   keyboard: null,
-  connected: false,
-  closing: false,
+  // For the page's own checks and for the end-to-end tests.
+  get state() {
+    return sessionState.state;
+  },
+  get connected() {
+    return sessionState.is('live');
+  },
   retries: 0,
   retryTimer: 0,
   creds: new Map(),
@@ -184,7 +273,6 @@ const session = {
 
   open(peer) {
     this.peer = peer;
-    this.closing = false;
     this.retries = 0;
     library.hide();
     $('session').hidden = false;
@@ -216,7 +304,7 @@ const session = {
   connect() {
     clearTimeout(this.retryTimer);
     this.teardown();
-    overlay.busy(t('connecting'), this.title());
+    sessionState.to('connecting', { again: sessionState.is('reconnecting') });
     const url = new URL('ws', location.href);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     if (this.peer) url.searchParams.set('peer', this.peer);
@@ -244,29 +332,33 @@ const session = {
       }
     };
     ws.onclose = () => {
-      if (ws !== this.ws || this.closing) return;
-      if (!greeted) return overlay.error(t('unreachableTitle'), t('unreachableText'), true);
-      if (this.refused) return;
+      if (ws !== this.ws) return;
+      // A device that asked for a password or refused has said so
+      // already; its closing the socket is not news.
+      if (!sessionState.is('connecting', 'live')) return;
+      if (!greeted) {
+        this.teardown();
+        return sessionState.to('failed', { title: t('unreachableTitle'), text: t('unreachableText'), retry: true });
+      }
       this.lost();
     };
   },
 
   greeted(st) {
-    this.refused = !st.ok;
     if (st.ok) {
       this.start();
       return;
     }
     if (st.error === 'auth') {
       this.creds.delete(this.peer);
-      overlay.login(st.needUsername, st.rejected, this.kind() === 'mac');
+      sessionState.to('login', { needUser: st.needUsername, rejected: st.rejected, mac: this.kind() === 'mac' });
       return;
     }
     if (st.error === 'denied') {
-      overlay.error(t('deniedTitle'), t('deniedText'), false, st.detail);
+      sessionState.to('failed', { title: t('deniedTitle'), text: t('deniedText'), retry: false, detail: st.detail });
       return;
     }
-    overlay.error(t('unreachableTitle'), t('unreachableText'), true, st.detail);
+    sessionState.to('failed', { title: t('unreachableTitle'), text: t('unreachableText'), retry: true, detail: st.detail });
   },
 
   start() {
@@ -278,12 +370,10 @@ const session = {
     rfb.viewOnly = !this.peer && !!info.viewOnly;
     this.applyQuality();
     rfb.addEventListener('ready', () => {
-      this.connected = true;
+      if (rfb !== this.rfb) return;
       this.retries = 0;
-      overlay.hide();
-      sound.resume();
       if (rfb.name && this.peer) $('bar-name').textContent = this.title();
-      stage.focus({ preventScroll: true });
+      sessionState.to('live');
     });
     rfb.addEventListener('resize', () => this.layout());
     rfb.addEventListener('frame', () => this.onFrame());
@@ -292,9 +382,8 @@ const session = {
     rfb.addEventListener('clipboard', (e) => this.fromDevice(e.detail));
     rfb.addEventListener('error', (e) => {
       if (rfb !== this.rfb) return;
-      this.refused = true;
       this.teardown();
-      overlay.error(t('errorTitle'), String((e.detail && e.detail.message) || e.detail), true);
+      sessionState.to('failed', { title: t('errorTitle'), text: String((e.detail && e.detail.message) || e.detail), retry: true });
     });
     this.keyboard = new Keyboard(stage, (sym, down) => {
       rfb.key(sym, down);
@@ -304,7 +393,6 @@ const session = {
   },
 
   teardown() {
-    this.connected = false;
     sound.stop();
     if (this.keyboard) this.keyboard.destroy();
     this.keyboard = null;
@@ -323,16 +411,16 @@ const session = {
 
   lost() {
     this.teardown();
-    if (this.retries >= 5) return overlay.error(t('lostTitle'), t('lostText'), true);
+    if (this.retries >= 5) return sessionState.to('failed', { title: t('lostTitle'), text: t('lostText'), retry: true });
     const wait = Math.min(8000, 500 * 2 ** this.retries++);
-    overlay.busy(t('reconnecting'), this.title());
+    sessionState.to('reconnecting');
     this.retryTimer = setTimeout(() => this.connect(), wait);
   },
 
   close() {
-    this.closing = true;
     clearTimeout(this.retryTimer);
     this.teardown();
+    if (!sessionState.is('idle')) sessionState.to('idle');
     overlay.hide();
     closePops();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -1127,6 +1215,8 @@ $('file-input').addEventListener('change', (e) => {
 // first click or key).
 const sound = {
   player: null,
+  // off → starting → on; a failed start and a stop both end at off.
+  state: machine('sound', { off: ['starting'], starting: ['on', 'off'], on: ['off'] }, 'off'),
   none: new Set(), // devices that answered that they send no sound
   retries: 0,
   timer: 0,
@@ -1142,8 +1232,9 @@ const sound = {
 
   render() {
     const b = $('bar-audio');
-    b.setAttribute('aria-pressed', this.player ? 'true' : 'false');
-    b.title = this.player ? t('audioTurnOff') : t('audioTurnOn');
+    b.setAttribute('aria-pressed', String(!this.state.is('off')));
+    b.setAttribute('aria-busy', String(this.state.is('starting')));
+    b.title = this.state.is('off') ? t('audioTurnOn') : t('audioTurnOff');
   },
 
   // resume starts the sound of a new connection when it was left on.
@@ -1156,6 +1247,7 @@ const sound = {
     const peer = session.peer;
     const p = new AudioPlayer();
     this.player = p;
+    this.state.to('starting');
     this.render();
     p.onend = () => {
       if (this.player !== p) return;
@@ -1170,6 +1262,8 @@ const sound = {
     if (this.player !== p) return;
     if (st.ok) {
       this.retries = 0;
+      this.state.to('on');
+      this.render();
       return;
     }
     this.stop();
@@ -1188,6 +1282,7 @@ const sound = {
     clearTimeout(this.timer);
     if (this.player) this.player.stop();
     this.player = null;
+    if (!this.state.is('off')) this.state.to('off');
     this.render();
   },
 };
@@ -1310,7 +1405,9 @@ async function boot() {
   } catch {
     // Keep the defaults: try this device's own screen.
   }
-  if (info.library) await library.load();
+  // A link straight to a device needs the list for its name and
+  // kind; the library itself is painted at once and filled in after.
+  if (info.library && /^#peer=/.test(location.hash)) await library.load();
   window.addEventListener('hashchange', route);
   route();
 }

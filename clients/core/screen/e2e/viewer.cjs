@@ -114,6 +114,8 @@ async function main() {
   // --- picture -----------------------------------------------------
   await page.goto(`http://127.0.0.1:${webOpen}/`);
   await page.waitForFunction(() => window.__screens && window.__screens.connected, null, { timeout: 10000 });
+  const state = (name) => page.evaluate((n) => document.documentElement.dataset[n], name);
+  check('the page says the session is live', (await state('session')) === 'live');
   await page.click('#bar-view'); await page.click('#view-quality [data-q=lossless]'); await page.click('#bar-view');
   await exact(page, rfbOpen, 'first picture equals the screen');
 
@@ -209,6 +211,7 @@ async function main() {
   await page.press('#login-pass', 'Enter');
   await sleep(1200);
   check('a wrong password is refused', !(await page.evaluate(() => window.__screens.connected)));
+  check('the page says it waits for a password', (await state('session')) === 'login');
   await page.waitForSelector('#login:not([hidden])', { timeout: 10000 });
   await page.fill('#login-pass', 'correct horse');
   await page.press('#login-pass', 'Enter');
