@@ -482,6 +482,13 @@ type endpointCache struct {
 	heldNoted bool
 }
 
+// known reports whether a public endpoint has been learned.
+func (c *endpointCache) known() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.last) > 0
+}
+
 // observe records a successful discovery. When err is EADDRINUSE, the
 // listen port is already taken by the tunnel, so the previous result
 // is returned. Any other error drops this sample and leaves the
@@ -535,15 +542,38 @@ func discoverEndpoints(wgPort uint16) []string {
 // Tests point it at an address that needs no name lookup.
 var stunServer = stun.DefaultServer
 
+// stunDiscover asks the server; tests replace it.
+var stunDiscover = stun.DiscoverFrom
+
+// stunFirstTries is how often discovery is tried while nothing has been
+// learned yet. Start-up is the only moment it can work: once WireGuard
+// holds the listen port the question cannot be asked from that port
+// again, so one lost packet then used to mean the public endpoint was
+// never learned for the life of the process.
+var stunFirstTries = 3
+
 func discoverPublicEndpoints(wgPort uint16) []string {
 	local := fmt.Sprintf("0.0.0.0:%d", wgPort)
-	addr, err := stun.DiscoverFrom(local, stunServer, 2*time.Second)
+	tries := 1
+	if !stunEndpoints.known() {
+		tries = stunFirstTries
+	}
+	var (
+		addr netip.AddrPort
+		err  error
+	)
+	for i := 0; i < tries; i++ {
+		addr, err = stunDiscover(local, stunServer, 2*time.Second)
+		if err == nil || errors.Is(err, syscall.EADDRINUSE) {
+			break
+		}
+	}
 	if err != nil {
 		if errors.Is(err, syscall.EADDRINUSE) {
 			return stunEndpoints.observe(nil, err)
 		}
 		slog.Warn("stun discovery failed; tunnel will rely on peer-initiated handshake",
-			"server", stunServer, "wg_port", wgPort, "err", err)
+			"server", stunServer, "wg_port", wgPort, "tries", tries, "err", err)
 		return stunEndpoints.observe(nil, err)
 	}
 	slog.Info("stun discovered endpoint", "endpoint", addr.String(), "wg_port", wgPort)

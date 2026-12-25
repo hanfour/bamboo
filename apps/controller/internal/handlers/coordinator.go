@@ -1433,6 +1433,33 @@ func computeNAT64EgressRoute(tenant *repo.Tenant, peers []*repo.Peer, now time.T
 	}
 }
 
+// effectiveRoutes are the subnet routes other peers send through p:
+// those an admin approved that p still advertises.
+//
+// A route has two flags — advertised by the device, approved by an
+// admin — and is in effect only with both. An approval can only be
+// given to an advertised route, but the device can stop advertising
+// afterwards; the approval then stays on record and takes effect again
+// if the route comes back. Only the approval used to be looked at, so
+// a route the device no longer served kept being pushed to every peer,
+// which sent that traffic nowhere.
+func effectiveRoutes(p *repo.Peer) []string {
+	if len(p.ApprovedRoutes) == 0 || len(p.AdvertisedRoutes) == 0 {
+		return nil
+	}
+	advertised := make(map[string]struct{}, len(p.AdvertisedRoutes))
+	for _, c := range p.AdvertisedRoutes {
+		advertised[c] = struct{}{}
+	}
+	var out []string
+	for _, c := range p.ApprovedRoutes {
+		if _, ok := advertised[c]; ok {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // allowedIPsFor returns the AllowedIps slice for dst as seen from src.
 // nil when src is not permitted to reach dst — clients should skip the
 // peer entirely.
@@ -1480,7 +1507,7 @@ func allowedIPsFor(p *policy.Policy, src, dst *repo.Peer, egress nat64EgressRout
 		return out
 	}
 	// Subnet router (issue #136): merge admin-approved CIDRs.
-	out = append(out, dst.ApprovedRoutes...)
+	out = append(out, effectiveRoutes(dst)...)
 	// NAT64 egress (Phase C1): when the tenant has DNS64 enabled and dst
 	// is the active approved egress, route the translation prefix to it
 	// so a permitted src's synthesised v6 traffic reaches the translator.

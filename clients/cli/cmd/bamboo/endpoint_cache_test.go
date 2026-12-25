@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"syscall"
 	"testing"
+	"time"
 )
 
 func TestEndpointCacheKeepsLastWhenPortIsHeld(t *testing.T) {
@@ -72,5 +74,38 @@ func TestDiscoverEndpointsReusesEndpointWhenListenPortIsHeld(t *testing.T) {
 	got := discoverPublicEndpoints(port)
 	if len(got) != 1 || got[0] != "203.0.113.9:9" {
 		t.Fatalf("discover while held = %v", got)
+	}
+}
+
+// Start-up is the only moment the public endpoint can be learned. One
+// lost packet used to mean it never was.
+func TestDiscoveryIsTriedAgainWhileNothingIsKnown(t *testing.T) {
+	oldCache, oldDiscover := stunEndpoints.last, stunDiscover
+	stunEndpoints.last = nil
+	t.Cleanup(func() { stunEndpoints.last, stunDiscover = oldCache, oldDiscover })
+
+	calls := 0
+	stunDiscover = func(string, string, time.Duration) (netip.AddrPort, error) {
+		calls++
+		if calls < 3 {
+			return netip.AddrPort{}, errors.New("i/o timeout")
+		}
+		return netip.MustParseAddrPort("203.0.113.7:4242"), nil
+	}
+	got := discoverPublicEndpoints(51820)
+	if len(got) != 1 || got[0] != "203.0.113.7:4242" || calls != 3 {
+		t.Fatalf("endpoints %v after %d tries", got, calls)
+	}
+
+	// Once known, a refresh asks once: a failure then keeps what is known
+	// and must not hold the heartbeat up.
+	calls = 0
+	stunDiscover = func(string, string, time.Duration) (netip.AddrPort, error) {
+		calls++
+		return netip.AddrPort{}, errors.New("i/o timeout")
+	}
+	discoverPublicEndpoints(51820)
+	if calls != 1 {
+		t.Fatalf("asked %d times although an endpoint is known", calls)
 	}
 }
