@@ -703,8 +703,12 @@ func (h *HTTPServer) apiPeers(w http.ResponseWriter, r *http.Request, tenant *re
 		out = append(out, peerToJSON(p))
 	}
 	augmentUpgradeAvailable(out, latest)
+	// ?q= &status= &limit= &offset= filter and page the list; without
+	// them it is everything, as before. total counts what matched.
+	out, total := parsePeersPage(r.URL.Query()).apply(out)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"peers":               out,
+		"total":               total,
 		"latestClientVersion": latest, // "" when disabled / stale
 	})
 }

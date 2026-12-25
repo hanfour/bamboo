@@ -3,9 +3,11 @@
 import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/routing';
-import { fetchActivity, fetchOverview, fetchPeers, fetchPresence, fetchRelays, type ApiOverview, type Relay } from '@/lib/api';
+import { fetchActivity, fetchLinks, fetchNetworkHistory, fetchOverview, fetchPeers, fetchPresence, fetchRelays, type ApiOverview, type Relay } from '@/lib/api';
+import { directPctSeries, latencySeries, onlineSeries, trafficRateSeries, type Link as PeerLink, type NetworkSample } from '@/lib/links';
+import { Sparkline } from '@/components/Sparkline';
 import { formatBytes } from '@/lib/bandwidth';
-import { meshLayout, summarize, type Attention } from '@/lib/networkSummary';
+import { mapEdges, meshLayout, summarize, type Attention } from '@/lib/networkSummary';
 import { MeshMap } from '@/components/MeshMap';
 import type { PresenceEntry } from '@/lib/presence';
 import type { ActivityEvent, Peer } from '@/lib/types';
@@ -20,12 +22,14 @@ export const generateMetadata = async () => ({
 });
 
 export default async function DashboardPage() {
- const [overview, activity, presence, peers, relays] = await Promise.all([
+ const [overview, activity, presence, peers, relays, links, history] = await Promise.all([
  fetchOverview(),
  fetchActivity(8),
  fetchPresence(),
  fetchPeers(),
  fetchRelays(),
+ fetchLinks(),
+ fetchNetworkHistory(24),
  ]);
 
  // The dashboard's primary signal is the overview card stack; if
@@ -49,6 +53,8 @@ export default async function DashboardPage() {
  peers={peers.value.peers}
  // Relays are admin-only; without them the card says so.
  relays={relays.kind === 'ok' ? relays.value : null}
+ links={links}
+ history={history}
  today={new Date().toISOString().slice(0, 10)}
  />
  );
@@ -60,6 +66,8 @@ function Dashboard({
  presence,
  peers,
  relays,
+ links,
+ history,
  today,
 }: {
  overview: ApiOverview;
@@ -67,11 +75,15 @@ function Dashboard({
  presence: PresenceEntry[];
  peers: Peer[];
  relays: Relay[] | null;
+ links: PeerLink[];
+ history: NetworkSample[];
  today: string;
 }) {
  const t = useTranslations('dashboard');
- const s = summarize(peers, relays ?? [], overview.recommendationCount);
- const layout = meshLayout(peers);
+ const s = summarize(peers, relays ?? [], overview.recommendationCount, links);
+ const layout = meshLayout(peers, 24, 720, 460, links);
+ const edges = mapEdges(layout, links);
+ const range = (unit: string, digits = 0) => ({ min, max }: { min: number; max: number }) => t('stats.trend', { min: `${min.toFixed(digits)}${unit}`, max: `${max.toFixed(digits)}${unit}` });
  const members = peers.filter((p) => p.approvalStatus === 'approved');
 
  // What the page is for: one look says what this network is doing —
@@ -92,15 +104,23 @@ function Dashboard({
  </header>
 
  <section aria-label={t('stats.label')} className="grid grid-cols-2 gap-4 lg:grid-cols-5">
- <Stat label={t('stats.online')} value={`${s.devices.online}`} unit={`/ ${s.devices.total}`} note={t('offlineCount', { count: s.devices.offline })} tone={s.devices.online > 0 ? 'good' : undefined} />
+ <Stat label={t('stats.online')} value={`${s.devices.online}`} unit={`/ ${s.devices.total}`} note={t('offlineCount', { count: s.devices.offline })} tone={s.devices.online > 0 ? 'good' : undefined}>
+ <Sparkline series={onlineSeries(history)} label={range('')} />
+ </Stat>
  <Stat
  label={t('stats.direct')}
  value={s.paths.directPct === null ? '—' : `${s.paths.directPct}`}
  unit={s.paths.directPct === null ? undefined : '%'}
  note={s.paths.known === 0 ? t('stats.noReports') : t('stats.directNote', { direct: s.paths.direct, relay: s.paths.relay })}
- />
- <Stat label={t('stats.latency')} value={s.latencyMs === null ? '—' : `${s.latencyMs}`} unit={s.latencyMs === null ? undefined : 'ms'} note={t('stats.latencyNote')} />
- <Stat label={t('stats.traffic')} value={formatBytes(s.traffic.rx + s.traffic.tx)} note={t('stats.trafficNote', { rx: formatBytes(s.traffic.rx), tx: formatBytes(s.traffic.tx) })} />
+ >
+ <Sparkline series={directPctSeries(history)} label={range('%')} />
+ </Stat>
+ <Stat label={t('stats.latency')} value={s.latencyMs === null ? '—' : `${s.latencyMs}`} unit={s.latencyMs === null ? undefined : 'ms'} note={t('stats.latencyNote')}>
+ <Sparkline series={latencySeries(history)} label={range(' ms')} />
+ </Stat>
+ <Stat label={t('stats.traffic')} value={formatBytes(s.traffic.rx + s.traffic.tx)} note={t('stats.trafficNote', { rx: formatBytes(s.traffic.rx), tx: formatBytes(s.traffic.tx) })}>
+ <Sparkline series={trafficRateSeries(history)} label={({ min, max }) => t('stats.trend', { min: `${formatBytes(min)}/s`, max: `${formatBytes(max)}/s` })} />
+ </Stat>
  <Stat
  label={t('stats.relays')}
  value={relays === null || s.relays.total === 0 ? '—' : `${s.relays.healthy}`}
@@ -121,7 +141,7 @@ function Dashboard({
  <p className="py-16 text-center text-sm text-quiet">{t('map.empty')}</p>
  ) : (
  <div className="mt-2 flex flex-1 flex-col justify-center">
- <MeshMap layout={layout} online={s.devices.online} total={s.devices.total} />
+ <MeshMap layout={layout} online={s.devices.online} total={s.devices.total} edges={edges} />
  </div>
  )}
  </div>
@@ -224,7 +244,7 @@ function attentionTone(a: Attention): 'bad' | 'warn' | 'quiet' {
  return 'warn';
 }
 
-function Stat({ label, value, unit, note, tone }: { label: string; value: string; unit?: string; note: string; tone?: 'good' | 'bad' }) {
+function Stat({ label, value, unit, note, tone, children }: { label: string; value: string; unit?: string; note: string; tone?: 'good' | 'bad'; children?: React.ReactNode }) {
  return (
  <div className="rounded-2xl bg-ink-900 p-5">
  <div className="flex items-center gap-2 text-[13px] text-quiet">
@@ -236,6 +256,7 @@ function Stat({ label, value, unit, note, tone }: { label: string; value: string
  {unit && <span className="text-sm tabular-nums text-quiet">{unit}</span>}
  </div>
  <p className={`mt-2 text-xs ${tone === 'bad' ? 'text-bad' : 'text-quiet'}`}>{note}</p>
+ {children}
  </div>
  );
 }

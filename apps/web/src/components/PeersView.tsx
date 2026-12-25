@@ -11,6 +11,8 @@ import type { PeerBandwidthSample, PeerConnectionEvent, PeerRouteConflict } from
 import type { FetchResult, Peer, PeerEvent } from '@/lib/types';
 import { PeerTable } from './PeerTable';
 import { PeerDrawer } from './PeerDrawer';
+import { PeerLinksProvider } from './PeerLinksContext';
+import type { Link } from '@/lib/links';
 import { PendingPeersList } from './PendingPeersList';
 
 type Props = {
@@ -30,7 +32,11 @@ type Props = {
   // actions is the toolbar's right-hand slot (links and the Add peer
   // button), rendered by the server page.
   actions?: ReactNode;
+  // links: the tunnels that are up, for the panel's "connected to".
+  links?: Link[];
 };
+
+const noLinks: Link[] = [];
 
 // How long a click is believed before the server has confirmed it.
 const intentPatienceMs = 10_000;
@@ -54,7 +60,15 @@ export function PeersView({
   selectedBandwidth,
   selectedId,
   actions,
+  links = noLinks,
 }: Props) {
+  const peerLinks = useMemo(
+    () => ({
+      links,
+      names: Object.fromEntries(peers.map((p) => [p.id, p.hostname])),
+    }),
+    [links, peers],
+  );
   const t = useTranslations('peers.toolbar');
   const [filter, setFilter] = useState<'all' | 'online' | 'offline'>('all');
   const [query, setQuery] = useState('');
@@ -120,9 +134,7 @@ export function PeersView({
       if (filter === 'online' && p.status !== 'online') return false;
       if (filter === 'offline' && p.status === 'online') return false;
       if (!q) return true;
-      return [p.hostname, p.peerDnsName, p.ip, p.ip6, p.ownerEmail, p.os, ...p.tags]
-        .filter(Boolean)
-        .some((v) => String(v).toLowerCase().includes(q));
+      return [p.hostname, p.peerDnsName, p.ip, p.ip6, p.ownerEmail, p.os, ...p.tags].filter(Boolean).some((v) => String(v).toLowerCase().includes(q));
     });
   }, [active, filter, query]);
   // One page of the list at a time; a new tab or search starts at its
@@ -130,59 +142,51 @@ export function PeersView({
   const paging = usePaging(shown, `${filter}\u0000${query.trim().toLowerCase()}`);
 
   return (
-    <div className="space-y-6">
-      {pending.length > 0 && <PendingPeersList peers={pending} />}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" className="flex items-center gap-2">
-          {(['all', 'online', 'offline'] as const).map((key) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={filter === key}
-              onClick={() => setFilter(key)}
-              className={[
-                'h-8 rounded-full px-4 text-[13px] transition-colors',
-                filter === key
-                  ? 'bg-[#777]/25 text-bamboo-50'
-                  : 'text-quiet hover:text-bamboo-50',
-              ].join(' ')}
-            >
-              {t(key)} <span className="ml-1">{counts[key]}</span>
-            </button>
-          ))}
+    <PeerLinksProvider value={peerLinks}>
+      <div className="space-y-6">
+        {pending.length > 0 && <PendingPeersList peers={pending} />}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div role="tablist" className="flex items-center gap-2">
+            {(['all', 'online', 'offline'] as const).map((key) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={filter === key}
+                onClick={() => setFilter(key)}
+                className={['h-8 rounded-full px-4 text-[13px] transition-colors', filter === key ? 'bg-[#777]/25 text-bamboo-50' : 'text-quiet hover:text-bamboo-50'].join(' ')}
+              >
+                {t(key)} <span className="ml-1">{counts[key]}</span>
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t('search')}
+              aria-label={t('search')}
+              className="h-8 w-56 rounded-lg border border-[#777]/30 bg-transparent px-3 text-[13px] text-bamboo-50 outline-none placeholder:text-quiet focus:border-bamboo-300"
+            />
+            {actions}
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t('search')}
-            aria-label={t('search')}
-            className="h-8 w-56 rounded-lg border border-[#777]/30 bg-transparent px-3 text-[13px] text-bamboo-50 outline-none placeholder:text-quiet focus:border-bamboo-300"
-          />
-          {actions}
-        </div>
+        <PeerTable peers={paging.rows} latestClientVersion={latestClientVersion} selectedId={wanted ?? undefined} onSelect={(id) => setSelected(id)} />
+        <Pagination page={paging} setPage={paging.setPage} />
+        <PeerDrawer
+          peerResult={loadingPeer ? null : selectedPeer}
+          loading={loadingPeer}
+          events={selectedEvents}
+          connectionEvents={selectedConnectionEvents}
+          routeConflicts={selectedRouteConflicts}
+          bandwidth={selectedBandwidth}
+          exitNodeOptions={exitNodeOptions}
+          open={open}
+          onClose={() => setSelected(null)}
+          onDeleted={() => setSelected(null)}
+        />
       </div>
-      <PeerTable
-        peers={paging.rows}
-        latestClientVersion={latestClientVersion}
-        selectedId={wanted ?? undefined}
-        onSelect={(id) => setSelected(id)}
-      />
-      <Pagination page={paging} setPage={paging.setPage} />
-      <PeerDrawer
-        peerResult={loadingPeer ? null : selectedPeer}
-        loading={loadingPeer}
-        events={selectedEvents}
-        connectionEvents={selectedConnectionEvents}
-        routeConflicts={selectedRouteConflicts}
-        bandwidth={selectedBandwidth}
-        exitNodeOptions={exitNodeOptions}
-        open={open}
-        onClose={() => setSelected(null)}
-        onDeleted={() => setSelected(null)}
-      />
-    </div>
+    </PeerLinksProvider>
   );
 }

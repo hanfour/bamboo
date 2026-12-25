@@ -76,6 +76,15 @@ func (r *Links) Replace(ctx context.Context, tenantID, peerID uuid.UUID, reports
 	return err
 }
 
+// TouchHandshake moves the device's last handshake forward to the
+// newest one among its reported tunnels. It never moves it back.
+func (r *Links) TouchHandshake(ctx context.Context, peerID uuid.UUID, at time.Time) error {
+	_, err := r.pool.Exec(ctx, `
+		UPDATE peers SET last_handshake_at = GREATEST(COALESCE(last_handshake_at, $2), $2) WHERE id = $1
+	`, peerID, at.UTC())
+	return err
+}
+
 // Fresh returns the rows reported since `since`. A device that went
 // away stops reporting; its rows age out of this read instead of
 // standing as live tunnels.

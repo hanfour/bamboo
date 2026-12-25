@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { Peer } from './types';
+import { linkStats, type Link } from './links';
 
 // What the overview says about the network, worked out from the device
 // list the console already has. One function, so the numbers on the
 // page, the map and the "needs attention" list cannot disagree.
 
-export type RelayLike = { enabled: boolean; lastHealthStatus?: 'unknown' | 'healthy' | 'unhealthy' };
+export type RelayLike = {
+  enabled: boolean;
+  lastHealthStatus?: 'unknown' | 'healthy' | 'unhealthy';
+};
 
 // Attention is one thing an admin should look at, in the order they
 // should look: what blocks people first, housekeeping last.
@@ -23,7 +27,16 @@ export type NetworkSummary = {
   devices: { total: number; online: number; offline: number; pending: number };
   // How online devices reach the mesh. `known` is direct + relay; a
   // device that has not reported yet is in neither.
-  paths: { direct: number; relay: number; unknown: number; known: number; directPct: number | null };
+  // of is what was counted: pairs of devices when devices report
+  // their tunnels, else devices by what each says of itself.
+  paths: {
+    direct: number;
+    relay: number;
+    unknown: number;
+    known: number;
+    directPct: number | null;
+    of: 'links' | 'devices';
+  };
   // Median over online devices that reported one; null when none did.
   latencyMs: number | null;
   traffic: { rx: number; tx: number };
@@ -54,7 +67,8 @@ function median(values: number[]): number | null {
   return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
 }
 
-export function summarize(peers: readonly Peer[], relays: readonly RelayLike[], recommendations: number): NetworkSummary {
+export function summarize(peers: readonly Peer[], relays: readonly RelayLike[], recommendations: number, links: readonly Link[] = []): NetworkSummary {
+  const ls = linkStats(links);
   const members = peers.filter((p) => p.approvalStatus === 'approved');
   const online = members.filter((p) => p.status === 'online');
   const pending = peers.filter((p) => p.approvalStatus === 'pending').length;
@@ -81,7 +95,11 @@ export function summarize(peers: readonly Peer[], relays: readonly RelayLike[], 
     });
   }
   if (exitAwaiting.length > 0) {
-    attention.push({ kind: 'exitNodesAwaiting', count: exitAwaiting.length, peerId: exitAwaiting[0].id });
+    attention.push({
+      kind: 'exitNodesAwaiting',
+      count: exitAwaiting.length,
+      peerId: exitAwaiting[0].id,
+    });
   }
   if (recommendations > 0) attention.push({ kind: 'recommendations', count: recommendations });
   if (offline > 0) attention.push({ kind: 'offlineDevices', count: offline });
@@ -89,20 +107,35 @@ export function summarize(peers: readonly Peer[], relays: readonly RelayLike[], 
 
   return {
     devices: { total: members.length, online: online.length, offline, pending },
-    paths: {
-      direct,
-      relay,
-      unknown: online.length - known,
-      known,
-      directPct: known > 0 ? Math.round((direct / known) * 100) : null,
-    },
-    latencyMs: median(online.map((p) => p.connectionLatencyMs).filter((v): v is number => typeof v === 'number')),
+    paths:
+      ls.total > 0
+        ? {
+            direct: ls.direct,
+            relay: ls.relay,
+            unknown: 0,
+            known: ls.total,
+            directPct: ls.directPct,
+            of: 'links',
+          }
+        : {
+            direct,
+            relay,
+            unknown: online.length - known,
+            known,
+            directPct: known > 0 ? Math.round((direct / known) * 100) : null,
+            of: 'devices',
+          },
+    latencyMs: ls.latencyMs ?? median(online.map((p) => p.connectionLatencyMs).filter((v): v is number => typeof v === 'number')),
     traffic: {
       rx: members.reduce((n, p) => n + (p.rxBytes || 0), 0),
       tx: members.reduce((n, p) => n + (p.txBytes || 0), 0),
     },
     busiest: members
-      .map((p) => ({ id: p.id, hostname: p.hostname, bytes: (p.rxBytes || 0) + (p.txBytes || 0) }))
+      .map((p) => ({
+        id: p.id,
+        hostname: p.hostname,
+        bytes: (p.rxBytes || 0) + (p.txBytes || 0),
+      }))
       .filter((b) => b.bytes > 0)
       .sort((a, b) => b.bytes - a.bytes || a.hostname.localeCompare(b.hostname))
       .slice(0, 5),
@@ -139,7 +172,51 @@ export type MapNode = {
   routes: string[];
 };
 
-export type MeshMapLayout = { nodes: MapNode[]; hidden: number; width: number; height: number; cx: number; cy: number };
+export type MeshMapLayout = {
+  nodes: MapNode[];
+  hidden: number;
+  width: number;
+  height: number;
+  cx: number;
+  cy: number;
+};
+
+export type MapEdge = {
+  key: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  path: 'direct' | 'relay';
+  latencyMs?: number;
+  from: string;
+  to: string;
+};
+
+// mapEdges places the reported tunnels on a layout: one edge per pair
+// whose two devices are both drawn. Relayed edges come last so they
+// are painted over the direct ones and stay visible.
+export function mapEdges(layout: MeshMapLayout, links: readonly Link[]): MapEdge[] {
+  const byId = new Map(layout.nodes.map((n) => [n.id, n]));
+  const out: MapEdge[] = [];
+  for (const l of links) {
+    const a = byId.get(l.a);
+    const b = byId.get(l.b);
+    if (!a || !b) continue;
+    out.push({
+      key: `${l.a}-${l.b}`,
+      x1: a.x,
+      y1: a.y,
+      x2: b.x,
+      y2: b.y,
+      path: l.path,
+      latencyMs: l.latencyMs,
+      from: a.label,
+      to: b.label,
+    });
+  }
+  return out.sort((x, y) => (x.path === y.path ? 0 : x.path === 'relay' ? 1 : -1));
+}
 
 // meshLayout places devices on a circle round the mesh. Devices that
 // do something for the network (route a subnet, act as an exit node,
@@ -149,13 +226,28 @@ export type MeshMapLayout = { nodes: MapNode[]; hidden: number; width: number; h
 // The ring is an ellipse, wider than tall, and starts half a step off
 // the top: names are written outward from each device, and at the very
 // top and bottom of a circle they would run into each other.
-export function meshLayout(peers: readonly Peer[], max = 24, width = 720, height = 460): MeshMapLayout {
+export function meshLayout(peers: readonly Peer[], max = 24, width = 720, height = 460, links: readonly Link[] = []): MeshMapLayout {
+  // A device with tunnels up is drawn by them: relayed only when all
+  // of them are, since one direct tunnel shows it can be reached.
+  const seen = new Map<string, { direct: number; relay: number }>();
+  for (const l of links) {
+    for (const id of [l.a, l.b]) {
+      const c = seen.get(id) ?? { direct: 0, relay: 0 };
+      c[l.path]++;
+      seen.set(id, c);
+    }
+  }
   const members = peers.filter((p) => p.approvalStatus === 'approved');
+  // A device many others connect to, or one stuck behind a relay, is
+  // what the map is for; it is drawn before a quiet one.
+  const degree = (p: Peer) => (seen.get(p.id)?.direct ?? 0) + (seen.get(p.id)?.relay ?? 0);
   const weight = (p: Peer) =>
     (effectiveRoutes(p).length > 0 ? 8 : 0) +
     (p.exitNodeApproved ? 4 : 0) +
     (p.screenSharing ? 2 : 0) +
-    (p.status === 'online' ? 1 : 0);
+    (p.status === 'online' ? 1 : 0) +
+    Math.min(degree(p), 6) +
+    ((seen.get(p.id)?.relay ?? 0) > 0 ? 3 : 0);
   const ordered = [...members].sort((a, b) => weight(b) - weight(a) || a.hostname.localeCompare(b.hostname));
   const shown = ordered.slice(0, max).sort((a, b) => a.hostname.localeCompare(b.hostname));
   const cx = width / 2;
@@ -170,11 +262,30 @@ export function meshLayout(peers: readonly Peer[], max = 24, width = 720, height
       label: p.hostname,
       x: Math.round((cx + rx * Math.cos(angle)) * 10) / 10,
       y: Math.round((cy + ry * Math.sin(angle)) * 10) / 10,
-      state: !online ? 'offline' : p.connectionPath === 'direct' ? 'direct' : p.connectionPath === 'relay' ? 'relay' : 'online',
+      state: !online
+        ? 'offline'
+        : seen.has(p.id)
+          ? seen.get(p.id)!.direct > 0
+            ? 'direct'
+            : 'relay'
+          : links.length > 0
+            ? 'online'
+            : p.connectionPath === 'direct'
+              ? 'direct'
+              : p.connectionPath === 'relay'
+                ? 'relay'
+                : 'online',
       exitNode: p.exitNodeApproved,
       screen: online && Boolean(p.screenSharing),
       routes: effectiveRoutes(p),
     };
   });
-  return { nodes, hidden: members.length - shown.length, width, height, cx, cy };
+  return {
+    nodes,
+    hidden: members.length - shown.length,
+    width,
+    height,
+    cx,
+    cy,
+  };
 }

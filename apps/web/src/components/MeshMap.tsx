@@ -2,7 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/routing';
-import type { MeshMapLayout, MapNode } from '@/lib/networkSummary';
+import type { MapEdge, MeshMapLayout, MapNode } from '@/lib/networkSummary';
 
 // MeshMap draws the network: every device round the mesh, the line to
 // it showing how it is reached — directly, through a relay, or not at
@@ -10,31 +10,48 @@ import type { MeshMapLayout, MapNode } from '@/lib/networkSummary';
 // node, shares its screen. It is plain SVG rendered on the server; each
 // device is a link to its details. The legend under it says the same in
 // words, so nothing is told by colour alone.
-export function MeshMap({ layout, online, total }: { layout: MeshMapLayout; online: number; total: number }) {
+//
+// When devices report their tunnels, the lines are the tunnels
+// themselves, pair by pair. Until then (older clients) each device has
+// one line to the middle, drawn by what it says of itself.
+export function MeshMap({ layout, online, total, edges = [] }: { layout: MeshMapLayout; online: number; total: number; edges?: MapEdge[] }) {
   const t = useTranslations('dashboard.map');
   const { nodes, width, height, cx, cy } = layout;
   const hub = 46;
   return (
     <div>
       <div className="overflow-x-auto">
-        <svg
-          viewBox={`0 0 ${width} ${height}`}
-          role="group"
-          aria-label={t('label', { online, total })}
-          className="mx-auto block h-auto w-full min-w-[560px] max-w-[820px]"
-        >
-          {nodes.map((n) => (
-            <Spoke key={`l-${n.id}`} n={n} cx={cx} cy={cy} hub={hub} />
-          ))}
-          <circle cx={cx} cy={cy} r={hub} className="fill-ink-950 stroke-accent" strokeWidth="1.5" />
-          <circle cx={cx} cy={cy} r={hub - 7} className="fill-accent/10" />
-          <text x={cx} y={cy - 2} textAnchor="middle" className="fill-bamboo-50 text-[22px] font-medium tabular-nums">
-            {online}
-            <tspan className="fill-quiet text-[13px]"> / {total}</tspan>
-          </text>
-          <text x={cx} y={cy + 16} textAnchor="middle" className="fill-quiet text-[12px]">
-            {t('hub')}
-          </text>
+        <svg viewBox={`0 0 ${width} ${height}`} role="group" aria-label={t('label', { online, total })} className="mx-auto block h-auto w-full min-w-[560px] max-w-[820px]">
+          {edges.length > 0 ? (
+            edges.map((e) => (
+              <Edge
+                key={e.key}
+                e={e}
+                cx={cx}
+                cy={cy}
+                title={t('edge', {
+                  from: e.from,
+                  to: e.to,
+                  path: t(`state.${e.path}`),
+                })}
+              />
+            ))
+          ) : (
+            <>
+              {nodes.map((n) => (
+                <Spoke key={`l-${n.id}`} n={n} cx={cx} cy={cy} hub={hub} />
+              ))}
+              <circle cx={cx} cy={cy} r={hub} className="fill-ink-950 stroke-accent" strokeWidth="1.5" />
+              <circle cx={cx} cy={cy} r={hub - 7} className="fill-accent/10" />
+              <text x={cx} y={cy - 2} textAnchor="middle" className="fill-bamboo-50 text-[22px] font-medium tabular-nums">
+                {online}
+                <tspan className="fill-quiet text-[13px]"> / {total}</tspan>
+              </text>
+              <text x={cx} y={cy + 16} textAnchor="middle" className="fill-quiet text-[12px]">
+                {t('hub')}
+              </text>
+            </>
+          )}
           {nodes.map((n) => (
             <Device key={n.id} n={n} cx={cx} cy={cy} title={t(`state.${n.state}`)} />
           ))}
@@ -81,6 +98,29 @@ export function MeshMap({ layout, online, total }: { layout: MeshMapLayout; onli
   );
 }
 
+// Edge is one tunnel. It bows toward the middle so that tunnels between
+// neighbours do not lie on top of the ring of devices, and two tunnels
+// crossing the map meet at an angle instead of along each other.
+function Edge({ e, cx, cy, title }: { e: MapEdge; cx: number; cy: number; title: string }) {
+  const mx = (e.x1 + e.x2) / 2;
+  const my = (e.y1 + e.y2) / 2;
+  const qx = Math.round((mx + (cx - mx) * 0.45) * 10) / 10;
+  const qy = Math.round((my + (cy - my) * 0.45) * 10) / 10;
+  const relay = e.path === 'relay';
+  return (
+    <path
+      d={`M${e.x1} ${e.y1}Q${qx} ${qy} ${e.x2} ${e.y2}`}
+      fill="none"
+      className={relay ? 'stroke-warn' : 'stroke-accent/60'}
+      strokeWidth={relay ? 1.6 : 1.3}
+      strokeDasharray={relay ? '5 4' : undefined}
+      strokeLinecap="round"
+    >
+      <title>{typeof e.latencyMs === 'number' ? `${title} · ${e.latencyMs} ms` : title}</title>
+    </path>
+  );
+}
+
 function Spoke({ n, cx, cy, hub }: { n: MapNode; cx: number; cy: number; hub: number }) {
   if (n.state === 'offline') return null;
   const dx = n.x - cx;
@@ -110,33 +150,18 @@ function Device({ n, cx, cy, title }: { n: MapNode; cx: number; cy: number; titl
   const ly = n.y + (dy / len) * 10 + 4;
   const name = n.label.length > 16 ? `${n.label.slice(0, 15)}…` : n.label;
   const dot =
-    n.state === 'offline'
-      ? 'fill-ink-950 stroke-quiet'
-      : n.state === 'relay'
-        ? 'fill-warn stroke-warn'
-        : n.state === 'direct'
-          ? 'fill-accent stroke-accent'
-          : 'fill-bamboo-300 stroke-bamboo-300';
+    n.state === 'offline' ? 'fill-ink-950 stroke-quiet' : n.state === 'relay' ? 'fill-warn stroke-warn' : n.state === 'direct' ? 'fill-accent stroke-accent' : 'fill-bamboo-300 stroke-bamboo-300';
   return (
     <Link href={{ pathname: '/peers', query: { selected: n.id } }} className="group outline-none">
       <title>{[n.label, title, ...n.routes].join(' · ')}</title>
       {/* A press area the size of a finger round a 6-pixel dot — still
  44 pixels across when a phone draws the map at three quarters. */}
       <circle cx={n.x} cy={n.y} r="29" className="fill-transparent" />
-      {n.routes.length > 0 && (
-        <rect x={n.x - 9} y={n.y - 9} width="18" height="18" rx="2" transform={`rotate(45 ${n.x} ${n.y})`} className="fill-none stroke-bamboo-50" strokeWidth="1.2" />
-      )}
+      {n.routes.length > 0 && <rect x={n.x - 9} y={n.y - 9} width="18" height="18" rx="2" transform={`rotate(45 ${n.x} ${n.y})`} className="fill-none stroke-bamboo-50" strokeWidth="1.2" />}
       {n.exitNode && <circle cx={n.x} cy={n.y} r="10.5" className="fill-none stroke-bamboo-50" strokeWidth="1.2" />}
       <circle cx={n.x} cy={n.y} r="6" className={`${dot} group-hover:stroke-bamboo-50 group-focus-visible:stroke-bamboo-50`} strokeWidth="1.5" />
-      {n.screen && (
-        <rect x={n.x - 4.5} y={n.y - 3.25} width="9" height="6.5" rx="1" className="fill-ink-950 stroke-bamboo-50" strokeWidth="1.2" />
-      )}
-      <text
-        x={lx}
-        y={ly}
-        textAnchor={anchor}
-        className={`text-[12px] group-hover:fill-bamboo-50 ${n.state === 'offline' ? 'fill-quiet' : 'fill-bamboo-100'}`}
-      >
+      {n.screen && <rect x={n.x - 4.5} y={n.y - 3.25} width="9" height="6.5" rx="1" className="fill-ink-950 stroke-bamboo-50" strokeWidth="1.2" />}
+      <text x={lx} y={ly} textAnchor={anchor} className={`text-[12px] group-hover:fill-bamboo-50 ${n.state === 'offline' ? 'fill-quiet' : 'fill-bamboo-100'}`}>
         {name}
       </text>
     </Link>

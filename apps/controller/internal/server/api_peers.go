@@ -721,7 +721,23 @@ func (h *HTTPServer) recordHeartbeatSideChannel(r *http.Request, peerID uuid.UUI
 	}
 	if doLinks {
 		if txErr := db.WithTenant(ctx, h.pool, tenantID, func(q db.Querier) error {
-			return repo.NewLinks(q).Replace(ctx, tenantID, peerID, links)
+			l := repo.NewLinks(q)
+			if err := l.Replace(ctx, tenantID, peerID, links); err != nil {
+				return err
+			}
+			// The device's own "last handshake" is the newest of its
+			// tunnels'; a handshake dated in the future is a wrong
+			// clock, not news.
+			var newest time.Time
+			for _, x := range links {
+				if x.LastHandshakeAt != nil && x.LastHandshakeAt.After(newest) && !x.LastHandshakeAt.After(time.Now().Add(time.Minute)) {
+					newest = *x.LastHandshakeAt
+				}
+			}
+			if newest.IsZero() {
+				return nil
+			}
+			return l.TouchHandshake(ctx, peerID, newest)
 		}); txErr != nil {
 			slog.Warn("replace peer links", "peer_id", peerID, "err", txErr)
 		}

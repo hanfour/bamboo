@@ -35,6 +35,8 @@ import type { FetchResult, Peer, PeerEvent } from '@/lib/types';
 import { osName } from '@/lib/os';
 import { effectiveRoutes } from '@/lib/networkSummary';
 import { screenUrl } from './PeerTable';
+import { usePeerLinks } from './PeerLinksContext';
+import { linksOf } from '@/lib/links';
 
 type Props = {
  // peerResult is null when nothing is selected (drawer closed) and
@@ -184,6 +186,10 @@ function Glance({ peer }: { peer: Peer }) {
  const path = online && (peer.connectionPath === 'direct' || peer.connectionPath === 'relay') ? peer.connectionPath : null;
  const routes = effectiveRoutes(peer);
  const roles: string[] = [];
+ const { links, names } = usePeerLinks();
+ // Relayed first: those are the ones worth a look. Then the busiest.
+ const mine = linksOf(links, peer.id).sort((x, y) => (x.path === y.path ? y.rxBytes + y.txBytes - (x.rxBytes + x.txBytes) : x.path === 'relay' ? -1 : 1));
+ const shown = mine.slice(0, 6);
  if (peer.exitNodeApproved) roles.push(t('role.exitNode'));
  if (routes.length > 0) roles.push(t('role.subnet', { count: routes.length }));
  return (
@@ -198,6 +204,26 @@ function Glance({ peer }: { peer: Peer }) {
  <GlanceTile label={t('drawer.glance.received')}>{formatBytes(peer.rxBytes)}</GlanceTile>
  <GlanceTile label={t('drawer.glance.sent')}>{formatBytes(peer.txBytes)}</GlanceTile>
  </dl>
+ {online && links.length > 0 && (
+ <div className="rounded-lg bg-ink-900 px-3 py-2.5">
+ <div className="text-xs text-quiet">{t('drawer.glance.links')}</div>
+ {mine.length === 0 ? (
+ <p className="mt-1 text-xs text-quiet">{t('drawer.glance.linksNone')}</p>
+ ) : (
+ <ul className="mt-1.5 space-y-1.5">
+ {shown.map((l) => (
+ <li key={l.peerId} className="flex items-center gap-2 text-[13px]">
+ <span aria-hidden className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${l.path === 'relay' ? 'bg-warn' : 'bg-accent'}`} />
+ <span className="min-w-0 flex-1 truncate text-bamboo-50">{names[l.peerId] ?? l.peerId.slice(0, 8)}</span>
+ <span className={`shrink-0 text-xs ${l.path === 'relay' ? 'text-warn' : 'text-quiet'}`}>{t(`path.${l.path}`)}</span>
+ <span className="w-14 shrink-0 text-right text-xs tabular-nums text-quiet">{typeof l.latencyMs === 'number' ? `${l.latencyMs} ms` : '—'}</span>
+ </li>
+ ))}
+ {mine.length > shown.length && <li className="text-xs text-quiet">{t('drawer.glance.linksMore', { count: mine.length - shown.length })}</li>}
+ </ul>
+ )}
+ </div>
+ )}
  {(roles.length > 0 || (peer.screenSharing && online)) && (
  <div className="flex flex-wrap items-center gap-2">
  {roles.map((r) => (

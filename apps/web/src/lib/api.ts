@@ -19,6 +19,7 @@
 //      is the dev fallback when no session cookie is present yet — the
 //      controller honors it only when BAMBOO_REQUIRE_AUTH is unset.
 
+import type { Link, NetworkSample } from './links';
 import { cookies } from 'next/headers';
 
 import type { IngressList } from './ingress';
@@ -421,6 +422,26 @@ export async function fetchPresence(days = 371): Promise<PresenceEntry[]> {
   );
   if (r.kind !== 'ok') return [];
   return r.value.entries ?? [];
+}
+
+// fetchLinks returns the tunnels that are up now, one per pair of
+// devices. It is a side-channel: a controller that predates it, or a
+// failure, reads as "no links" and the pages fall back to what each
+// device says about itself.
+export async function fetchLinks(): Promise<Link[]> {
+  const r = await fetchResult<{ links: Link[] }>('/api/v1/links');
+  if (r.kind !== 'ok') return [];
+  return r.value.links ?? [];
+}
+
+// fetchNetworkHistory returns the five-minute samples behind the
+// overview's trends; empty on any failure.
+export async function fetchNetworkHistory(hours = 24): Promise<NetworkSample[]> {
+  const r = await fetchResult<{ samples: NetworkSample[] }>(
+    `/api/v1/overview/history?hours=${encodeURIComponent(String(hours))}`,
+  );
+  if (r.kind !== 'ok') return [];
+  return r.value.samples ?? [];
 }
 
 export async function fetchActivity(limit = 20): Promise<FetchResult<ActivityEvent[]>> {

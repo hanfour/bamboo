@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 )
 
 // registerDevice registers a device and returns its id and key.
@@ -66,7 +67,7 @@ func TestLinks_HeartbeatReportIsServedPerPair(t *testing.T) {
 		}
 	}
 	hb(idA, []map[string]any{
-		{"publicKey": keyB, "path": "direct", "latencyMs": 12, "rxBytes": 100, "txBytes": 200},
+		{"publicKey": keyB, "path": "direct", "latencyMs": 12, "rxBytes": 100, "txBytes": 200, "lastHandshakeAt": 1766000000},
 		{"publicKey": keyC, "path": "relay", "latencyMs": 180},
 		{"publicKey": randomPubKey(t), "path": "direct"}, // not a device here
 		{"publicKey": keyA, "path": "direct"},            // itself
@@ -105,6 +106,14 @@ func TestLinks_HeartbeatReportIsServedPerPair(t *testing.T) {
 	}
 	if path != "direct" || latency == nil || *latency != 96 {
 		t.Errorf("device A path=%q latency=%v, want direct and the median 96", path, latency)
+	}
+
+	var hs *time.Time
+	if err := f.admin.QueryRow(t.Context(), `SELECT last_handshake_at FROM peers WHERE id = $1`, idA).Scan(&hs); err != nil {
+		t.Fatalf("read handshake: %v", err)
+	}
+	if hs == nil || hs.Unix() != 1766000000 {
+		t.Errorf("device A last handshake = %v, want the newest of its tunnels", hs)
 	}
 
 	// A heartbeat without the field (an older client) leaves the rows.

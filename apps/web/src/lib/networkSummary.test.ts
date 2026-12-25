@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { meshLayout, summarize } from './networkSummary';
+import { mapEdges, meshLayout, summarize } from './networkSummary';
 import type { Peer } from './types';
 
 let n = 0;
@@ -50,7 +50,7 @@ describe('summarize', () => {
       [],
       0,
     );
-    expect(s.paths).toEqual({ direct: 3, relay: 1, unknown: 1, known: 4, directPct: 75 });
+    expect(s.paths).toEqual({ direct: 3, relay: 1, unknown: 1, known: 4, directPct: 75, of: 'devices' });
   });
 
   it('says nothing about paths or latency when nobody reported', () => {
@@ -144,5 +144,40 @@ describe('meshLayout', () => {
     ]);
     expect(layout.nodes.map((node) => node.state)).toEqual(['direct', 'relay', 'online', 'offline']);
     expect(layout.nodes[3].screen).toBe(false);
+  });
+});
+
+describe('with reported tunnels', () => {
+  const link = (a: string, b: string, path: 'direct' | 'relay', latencyMs?: number) => ({ a, b, path, latencyMs, rxBytes: 0, txBytes: 0, reporters: 2 });
+
+  it('counts pairs instead of devices, and takes latency from the tunnels', () => {
+    const a = peer({ connectionPath: 'relay', connectionLatencyMs: 900 });
+    const b = peer({ connectionPath: 'relay', connectionLatencyMs: 900 });
+    const c = peer();
+    const s = summarize([a, b, c], [], 0, [link(a.id, b.id, 'direct', 12), link(a.id, c.id, 'direct', 20), link(b.id, c.id, 'relay', 150)]);
+    expect(s.paths).toEqual({ direct: 2, relay: 1, unknown: 0, known: 3, directPct: 67, of: 'links' });
+    expect(s.latencyMs).toBe(20);
+  });
+
+  it('draws an edge per pair on the map, relayed ones last, and skips devices not drawn', () => {
+    const a = peer({ hostname: 'a' });
+    const b = peer({ hostname: 'b' });
+    const c = peer({ hostname: 'c' });
+    const d = peer({ hostname: 'd' });
+    const links = [link(a.id, c.id, 'relay'), link(a.id, b.id, 'direct', 7), link(a.id, 'gone', 'direct')];
+    const layout = meshLayout([a, b, c, d], 24, 720, 460, links);
+    const edges = mapEdges(layout, links);
+    expect(edges.map((e) => [e.from, e.to, e.path])).toEqual([
+      ['a', 'b', 'direct'],
+      ['a', 'c', 'relay'],
+    ]);
+    // A device is relayed only when every tunnel it has is; one with
+    // no tunnel up is simply online.
+    expect(layout.nodes.map((n) => [n.label, n.state])).toEqual([
+      ['a', 'direct'],
+      ['b', 'direct'],
+      ['c', 'relay'],
+      ['d', 'online'],
+    ]);
   });
 });

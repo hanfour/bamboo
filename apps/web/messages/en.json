@@ -74,7 +74,8 @@
       "relaysNote": "Fallback when a direct path fails",
       "relaysDown": "{count, plural, one {# relay is down} other {# relays are down}}",
       "relaysHidden": "Visible to admins",
-      "relaysNone": "None set up: devices connect directly or not at all"
+      "relaysNone": "None set up: devices connect directly or not at all",
+      "trend": "Last 24 hours: from {min} to {max}"
     },
     "map": {
       "title": "Network map",
@@ -90,7 +91,8 @@
         "relay": "Via relay",
         "online": "Online",
         "offline": "Offline"
-      }
+      },
+      "edge": "{from} to {to}: {path}"
     },
     "attention": {
       "title": "Needs attention",
@@ -443,7 +445,10 @@
         "latency": "Latency",
         "received": "Received",
         "sent": "Sent",
-        "openScreen": "Open screen"
+        "openScreen": "Open screen",
+        "links": "Connected to",
+        "linksNone": "No tunnel is up right now. One opens when this device and another exchange traffic.",
+        "linksMore": "{count, plural, one {+ # more} other {+ # more}}"
       }
     },
     "toolbar": {

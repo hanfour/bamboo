@@ -74,7 +74,8 @@
       "relaysNote": "無法直連時的備援",
       "relaysDown": "{count} 台 relay 沒有回應",
       "relaysHidden": "僅管理員可見",
-      "relaysNone": "尚未設定：裝置只能直連"
+      "relaysNone": "尚未設定：裝置只能直連",
+      "trend": "過去 24 小時：{min} 至 {max}"
     },
     "map": {
       "title": "網路圖",
@@ -90,7 +91,8 @@
         "relay": "經 relay",
         "online": "上線",
         "offline": "離線"
-      }
+      },
+      "edge": "{from} 到 {to}：{path}"
     },
     "attention": {
       "title": "需要處理",
@@ -443,7 +445,10 @@
         "latency": "延遲",
         "received": "已接收",
         "sent": "已傳送",
-        "openScreen": "開啟螢幕"
+        "openScreen": "開啟螢幕",
+        "links": "目前連線",
+        "linksNone": "目前沒有開啟的通道。這台裝置與其他裝置有流量時才會建立。",
+        "linksMore": "另有 {count} 條"
       }
     },
     "toolbar": {
