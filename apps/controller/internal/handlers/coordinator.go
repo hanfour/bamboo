@@ -855,13 +855,11 @@ func (h *CoordinatorHandler) Register(ctx context.Context, req *bamboov1.Registe
 		if p.ID == self.ID {
 			continue
 		}
-		if !selfApproved {
-			continue
-		}
-		if p.ApprovalStatus != "approved" {
-			continue
-		}
-		if p.Status == "disabled" {
+		// Membership is asked the same way of both sides. Only the
+		// other peer's `disabled` used to be checked: a device an admin
+		// had disabled was hidden from everyone, yet was still handed
+		// everyone's keys, addresses and endpoints when it registered.
+		if !self.InMesh() || !p.InMesh() {
 			continue
 		}
 		pp := toProtoPeer(p)

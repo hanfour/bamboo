@@ -1039,6 +1039,20 @@ func TestRESTRegister_OmitsDisabledPeer(t *testing.T) {
 	if registerResponseContainsPeer(t, rerun.body, pubkeyB.Self.ID) {
 		t.Fatalf("post-disable: B should be absent from A's peers list; body=%s", rerun.body)
 	}
+
+	// And the other way round: the disabled device is told about nobody.
+	// It used to be handed every peer's key and endpoints all the same.
+	rerunB := postJSON(t, f.httpURL+"/api/v1/peers/register", map[string]any{
+		"hostname":           "soon-to-be-disabled-b",
+		"wireguardPublicKey": pubkeyB.Self.WireguardPublicKey,
+		"tenantSlug":         f.tenantSlug,
+	})
+	if rerunB.status != http.StatusOK {
+		t.Fatalf("B re-register while disabled: status=%d body=%s", rerunB.status, rerunB.body)
+	}
+	if registerResponseContainsPeer(t, rerunB.body, pubkeyA.Self.ID) {
+		t.Fatalf("a disabled device was given the peer list; body=%s", rerunB.body)
+	}
 }
 
 // patchPeerStatusBackground is the status-only convenience wrapper
