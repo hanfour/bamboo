@@ -653,7 +653,13 @@ func (h *CoordinatorHandler) Register(ctx context.Context, req *bamboov1.Registe
 		if autoApprove {
 			initialApproval = "approved"
 		}
-		err = db.WithTenant(ctx, h.pool, tenant.ID, func(q db.Querier) error {
+		// Two devices that register at the same moment read the same
+		// set of used addresses and pick the same free one; the unique
+		// index lets one insert through. The loser's transaction is
+		// rolled back whole, so it is simply run again.
+		const addressAttempts = 5
+		addressTaken := false
+		insertPeer := func(q db.Querier) error {
 			if preAuthKey != nil {
 				if kerr := h.auth.consumePreAuthKeyTx(ctx, q, preAuthKey); kerr != nil {
 					return kerr
@@ -683,6 +689,7 @@ func (h *CoordinatorHandler) Register(ctx context.Context, req *bamboov1.Registe
 				ApprovalStatus:     initialApproval,
 			})
 			if ierr != nil {
+				addressTaken = repo.IsAddressTaken(ierr)
 				return status.Errorf(codes.Internal, "peer insert: %v", ierr)
 			}
 			self = p
@@ -714,7 +721,16 @@ func (h *CoordinatorHandler) Register(ctx context.Context, req *bamboov1.Registe
 				Diff:         marshalDiff(auditDiff),
 			})
 			return nil
-		})
+		}
+		for attempt := 1; ; attempt++ {
+			addressTaken = false
+			err = db.WithTenant(ctx, h.pool, tenant.ID, insertPeer)
+			if err == nil || !addressTaken || attempt == addressAttempts {
+				break
+			}
+			slog.Info("mesh address was taken by a concurrent registration; trying the next",
+				"tenant", tenant.Slug, "hostname", req.GetHostname(), "attempt", attempt)
+		}
 		if err != nil {
 			return nil, err
 		}

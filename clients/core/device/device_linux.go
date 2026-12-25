@@ -6,10 +6,13 @@ package device
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/netip"
 	"sync"
+	"syscall"
 
 	"github.com/hanfour/bamboo/clients/core/wg"
 	"github.com/vishvananda/netlink"
@@ -157,6 +160,9 @@ func (d *linuxDevice) addAddr(p netip.Prefix) error {
 		},
 	}
 	if err := netlink.AddrAdd(d.link, addr); err != nil && !isExist(err) {
+		if skipWithoutIPv6(p, err) {
+			return nil
+		}
 		return fmt.Errorf("addr add %s: %w", p, err)
 	}
 	return nil
@@ -247,6 +253,9 @@ func (d *linuxDevice) applyRoutes(cfg *wg.DeviceConfig) error {
 				Scope: netlink.SCOPE_LINK,
 			}
 			if err := netlink.RouteAdd(route); err != nil && !isExist(err) {
+				if skipWithoutIPv6(a, err) {
+					continue
+				}
 				return fmt.Errorf("route add %s: %w", a, err)
 			}
 		}
@@ -259,4 +268,35 @@ func (d *linuxDevice) applyRoutes(cfg *wg.DeviceConfig) error {
 // us decoupled from the syscall package.
 func isExist(err error) bool {
 	return err != nil && err.Error() == "file exists"
+}
+
+var warnNoIPv6 sync.Once
+
+// skipWithoutIPv6 reports whether a failed address or route is an
+// IPv6 one on a host whose kernel has IPv6 switched off. The mesh
+// then runs on its IPv4 addresses alone, which every peer has.
+func skipWithoutIPv6(p netip.Prefix, err error) bool {
+	if !p.Addr().Is6() || p.Addr().Is4In6() || !noIPv6(err) {
+		return false
+	}
+	warnNoIPv6.Do(func() {
+		slog.Warn("this host has IPv6 switched off; the mesh uses IPv4 addresses only", "skipped", p.String(), "err", err)
+	})
+	return true
+}
+
+// noIPv6 reports whether err is what the kernel answers to an IPv6
+// request when it has no IPv6.
+func noIPv6(err error) bool {
+	return errors.Is(err, syscall.EOPNOTSUPP) || errors.Is(err, syscall.EAFNOSUPPORT) || errors.Is(err, syscall.EACCES) && !hostHasIPv6()
+}
+
+// hostHasIPv6 reports whether the running kernel has IPv6 at all.
+func hostHasIPv6() bool {
+	ln, err := net.Listen("tcp6", "[::1]:0")
+	if err == nil {
+		_ = ln.Close()
+		return true
+	}
+	return !errors.Is(err, syscall.EAFNOSUPPORT)
 }

@@ -1143,3 +1143,11 @@ func (r *Peers) UsedIPs(ctx context.Context, tenantID uuid.UUID) ([]string, erro
 	}
 	return ips, rows.Err()
 }
+
+// IsAddressTaken reports whether err is the insert of a peer losing
+// the race for a mesh address: another registration in the same
+// tenant took it between the read of the used addresses and the
+// insert. The caller can run its transaction again.
+func IsAddressTaken(err error) bool {
+	return isUniqueViolation(err, "peers_tenant_ip_unique") || isUniqueViolation(err, "peers_tenant_ip6_unique")
+}

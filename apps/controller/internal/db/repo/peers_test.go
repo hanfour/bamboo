@@ -1185,3 +1185,41 @@ func TestPeers_SetScreenSharing(t *testing.T) {
 		}
 	}
 }
+
+// TestPeers_InsertReportsATakenAddress checks that the loser of a race
+// for a mesh address can be told apart from any other failed insert.
+func TestPeers_InsertReportsATakenAddress(t *testing.T) {
+	pool := requireDB(t)
+	tenants := repo.NewTenants(pool)
+	peers := repo.NewPeers(pool)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	slug := fmt.Sprintf("taken-test-%s", uuid.NewString()[:8])
+	tenant, err := tenants.GetOrCreate(ctx, slug, "Taken Test", "100.64.0.0/24")
+	if err != nil {
+		t.Fatalf("tenant: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM tenants WHERE id = $1`, tenant.ID)
+	})
+
+	key := randomB64(t)
+	first := &repo.Peer{TenantID: tenant.ID, Hostname: "one", WireGuardPublicKey: key, IP: "100.64.0.30", Status: "online"}
+	if _, err := peers.Insert(ctx, first); err != nil {
+		t.Fatalf("Insert: %v", err)
+	}
+	_, err = peers.Insert(ctx, &repo.Peer{TenantID: tenant.ID, Hostname: "two", WireGuardPublicKey: randomB64(t), IP: "100.64.0.30", Status: "online"})
+	if err == nil || !repo.IsAddressTaken(err) {
+		t.Fatalf("same address: err = %v, IsAddressTaken = %v", err, repo.IsAddressTaken(err))
+	}
+	// The same key again is another kind of clash.
+	_, err = peers.Insert(ctx, &repo.Peer{TenantID: tenant.ID, Hostname: "three", WireGuardPublicKey: key, IP: "100.64.0.31", Status: "online"})
+	if err == nil || repo.IsAddressTaken(err) {
+		t.Fatalf("same key: err = %v, IsAddressTaken = %v", err, repo.IsAddressTaken(err))
+	}
+	if repo.IsAddressTaken(nil) {
+		t.Fatal("nil was reported as a taken address")
+	}
+}
