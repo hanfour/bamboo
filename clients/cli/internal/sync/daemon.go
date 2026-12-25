@@ -182,10 +182,10 @@ func RunHeartbeat(ctx context.Context, hb Heartbeater, peerID string, discover E
 // RunWatchPeers opens a WatchPeers stream, applies every event to the
 // cache, and re-applies the device configuration whenever the cache
 // reports a change. PolicyChanged events trigger a re-register via
-// refresh so the cache picks up freshly-computed AllowedIps; refresh
-// may be nil, in which case PolicyChanged is logged but the cache is
-// left stale until the next manual reconnect. Reconnects with
-// exponential backoff if the stream breaks. Returns when ctx is
+// refresh so the cache picks up freshly-computed AllowedIps, and so
+// do a reopened stream and news about this device itself; refresh
+// may be nil, in which case those are logged but the cache is left
+// stale. Reconnects with exponential backoff if the stream breaks. Returns when ctx is
 // canceled.
 func RunWatchPeers(
 	ctx context.Context,
@@ -198,7 +198,36 @@ func RunWatchPeers(
 	onRelaysChanged RelaysChangedHandler,
 	onRegister func(*bamboov1.RegisterResponse),
 ) {
+	// resync replaces the cache with what the controller holds now.
+	// Events only carry changes, and the controller sends no snapshot
+	// when a stream opens, so anything published while this device was
+	// not listening is otherwise never learned — including "this peer
+	// was removed", which the allowlists built on the cache depend on.
+	resync := func(why string) {
+		if refresh == nil {
+			return
+		}
+		resp, err := refresh(ctx)
+		if err != nil {
+			slog.Warn("refresh failed", "why", why, "err", err)
+			return
+		}
+		cache.Replace(resp.GetSelf(), resp.GetPeers(), resp.GetPolicyRevision())
+		cfg, err := wg.BuildDeviceConfig(priv, resp)
+		if err != nil {
+			slog.Warn("build wireguard config after refresh", "why", why, "err", err)
+			return
+		}
+		if err := dev.Apply(ctx, cfg); err != nil {
+			slog.Warn("apply refreshed config to device", "why", why, "err", err)
+		}
+		if onRegister != nil {
+			onRegister(resp)
+		}
+	}
+
 	backoff := initialBackoff
+	opened := 0
 	for {
 		if ctx.Err() != nil {
 			return
@@ -214,6 +243,11 @@ func RunWatchPeers(
 			}
 			backoff = nextBackoff(backoff)
 			continue
+		}
+		// The first stream follows the registration the cache was built
+		// from. Every later one follows a gap.
+		if opened++; opened > 1 {
+			resync("watch stream reopened")
 		}
 		// Opening a stream proves nothing: a controller that refuses
 		// this device (deleted, signed out) says so at the first Recv.
@@ -253,26 +287,15 @@ func RunWatchPeers(
 			}
 			if pc := event.GetPolicyChanged(); pc != nil {
 				slog.Info("policy changed", "revision", pc.GetPolicyRevision())
-				if refresh == nil {
-					continue
-				}
-				resp, err := refresh(ctx)
-				if err != nil {
-					slog.Warn("policy refresh failed", "err", err)
-					continue
-				}
-				cache.Replace(resp.GetSelf(), resp.GetPeers(), resp.GetPolicyRevision())
-				cfg, err := wg.BuildDeviceConfig(priv, resp)
-				if err != nil {
-					slog.Warn("build wireguard config after policy refresh", "err", err)
-					continue
-				}
-				if err := dev.Apply(ctx, cfg); err != nil {
-					slog.Warn("apply refreshed config to device", "err", err)
-				}
-				if onRegister != nil {
-					onRegister(resp)
-				}
+				resync("policy changed")
+				continue
+			}
+			// News about this device itself — an admin approved it —
+			// changes which peers it may see, and the event does not
+			// carry them.
+			if added := event.GetPeerAdded(); added != nil && added.GetPeer().GetId() == peerID {
+				slog.Info("this device's own state changed; refreshing")
+				resync("self changed")
 				continue
 			}
 			if !cache.Apply(event) {

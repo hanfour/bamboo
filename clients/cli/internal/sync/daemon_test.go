@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	stdsync "sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -548,4 +549,87 @@ func TestRunWatchPeers_EnforcingPeerAddedRecoveredByPolicyChanged(t *testing.T) 
 	if len(cfg.Peers) != 1 || len(cfg.Peers[0].AllowedIPs) != 1 || cfg.Peers[0].AllowedIPs[0].String() != "100.64.0.2/32" {
 		t.Fatalf("after PolicyChanged refresh, peers = %+v; want newbie with 100.64.0.2/32", cfg.Peers)
 	}
+}
+
+// refreshTo returns a refresher that answers with the given peers and
+// counts its calls.
+func refreshTo(self *bamboov1.Peer, calls *int32, peers ...*bamboov1.Peer) sync.Refresher {
+	return func(context.Context) (*bamboov1.RegisterResponse, error) {
+		atomic.AddInt32(calls, 1)
+		return &bamboov1.RegisterResponse{PolicyRevision: 3, Self: self, Peers: peers}, nil
+	}
+}
+
+func waitFor(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if ok() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}
+
+// Events published while the stream was down are never delivered, and
+// the controller sends no snapshot when a stream opens. A peer removed
+// in the gap stayed in the cache — and in the allowlists built on it —
+// until some later policy change. A reopened stream now refreshes.
+func TestRunWatchPeers_RefreshesAfterAReconnect(t *testing.T) {
+	priv, _ := wg.GeneratePrivateKey()
+	self := peer("self", "100.64.0.1")
+	gone := peer("gone", "100.64.0.7")
+	cache := sync.New(self, []*bamboov1.Peer{gone})
+	cli := &fakeClient{}
+	var calls int32
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	// The controller's current answer no longer has the peer.
+	go sync.RunWatchPeers(ctx, cli, &fakeApplier{}, priv, cache, self.GetId(), refreshTo(self, &calls), nil, nil)
+
+	var errs chan error
+	waitFor(t, "the first stream", func() bool {
+		_, _, errs = cli.snapshot()
+		return errs != nil
+	})
+	if n := atomic.LoadInt32(&calls); n != 0 {
+		t.Fatalf("refreshed %d times on the first stream; the cache is fresh from registration", n)
+	}
+	errs <- errors.New("connection reset")
+
+	waitFor(t, "a refresh after the reconnect", func() bool { return atomic.LoadInt32(&calls) == 1 })
+	waitFor(t, "the removed peer to leave the cache", func() bool {
+		_, peers := cache.Snapshot()
+		return len(peers) == 0
+	})
+}
+
+// A device registered while awaiting approval is given no peers. The
+// approval arrives as news about the device itself, which carries no
+// peer list; without a refresh it saw nobody until it was restarted.
+func TestRunWatchPeers_RefreshesWhenThisDeviceIsApproved(t *testing.T) {
+	priv, _ := wg.GeneratePrivateKey()
+	self := peer("self", "100.64.0.1")
+	other := peer("other", "100.64.0.8")
+	cache := sync.New(self, nil)
+	cli := &fakeClient{}
+	var calls int32
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go sync.RunWatchPeers(ctx, cli, &fakeApplier{}, priv, cache, self.GetId(), refreshTo(self, &calls, other), nil, nil)
+
+	var evts chan *bamboov1.WatchPeersEvent
+	waitFor(t, "the stream", func() bool {
+		_, evts, _ = cli.snapshot()
+		return evts != nil
+	})
+	evts <- &bamboov1.WatchPeersEvent{Event: &bamboov1.WatchPeersEvent_PeerAdded{PeerAdded: &bamboov1.PeerAdded{Peer: self}}}
+
+	waitFor(t, "the peers to appear", func() bool {
+		_, peers := cache.Snapshot()
+		return len(peers) == 1 && peers[0].GetId() == "other"
+	})
 }
