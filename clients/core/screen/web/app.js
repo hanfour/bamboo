@@ -73,67 +73,90 @@ const library = {
   },
 
   // thumb shows the last picture of a device at once and fetches a
-  // newer one in the background. Devices that ask for a login have
-  // none and keep the icon.
-  thumb(ip, box) {
+  // newer one in the background. A device that asks for a login has
+  // none: it gets a lock instead.
+  thumb(ip, card) {
     const known = this.thumbs.get(ip);
-    const show = (url) => {
-      box.style.backgroundImage = `url(${url})`;
-      box.classList.add('live');
+    // The list is drawn again while a picture is on its way, so the
+    // card to fill is looked up when the picture arrives.
+    const show = (card, state) => {
+      const box = card.querySelector('.thumb');
+      if (state.url) box.style.backgroundImage = `url(${state.url})`;
+      box.classList.toggle('live', !!state.url);
+      card.classList.toggle('locked', !!state.locked);
     };
-    if (known && known.url) show(known.url);
+    if (known) show(card, known);
     if (known && Date.now() - known.at < 20000) return;
-    this.thumbs.set(ip, { at: Date.now(), url: known && known.url });
+    this.thumbs.set(ip, { ...known, at: Date.now() });
     fetch(`api/thumb?peer=${encodeURIComponent(ip)}`, { cache: 'no-store' })
-      .then((res) => (res.status === 200 ? res.blob() : null))
-      .then((blob) => {
+      .then(async (res) => ({ blob: res.status === 200 ? await res.blob() : null, locked: res.status === 204 }))
+      .then(({ blob, locked }) => {
         const old = this.thumbs.get(ip);
         if (old && old.url) URL.revokeObjectURL(old.url);
-        const url = blob ? URL.createObjectURL(blob) : '';
-        this.thumbs.set(ip, { at: Date.now(), url });
-        const live = document.querySelector(`.device[data-ip="${CSS.escape(ip)}"] .thumb`);
-        if (url && live) {
-          live.style.backgroundImage = `url(${url})`;
-          live.classList.add('live');
-        }
+        const state = { at: Date.now(), url: blob ? URL.createObjectURL(blob) : '', locked };
+        this.thumbs.set(ip, state);
+        const live = document.querySelector(`.device[data-ip="${CSS.escape(ip)}"]`);
+        if (live) show(live, state);
       })
       .catch(() => {});
+  },
+
+  // card builds the entry of one device: a picture card for a device
+  // that shares a screen, a plain row for one that does not.
+  card(p) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'device';
+    b.dataset.screen = p.screen;
+    b.dataset.ip = p.ip;
+    const os = OS_NAMES[p.os] || (p.screen === 'mac' ? OS_NAMES.darwin : '');
+    if (p.screen) {
+      b.innerHTML =
+        '<div class="thumb">' +
+        '<svg class="i-screen" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>' +
+        '<svg class="i-lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>' +
+        '<span class="lock-note"></span><span class="go"></span></div>' +
+        '<div class="text"><div class="name"></div><div class="meta"><span class="os"></span><span class="ip"></span></div></div>';
+      b.querySelector('.lock-note').textContent = t('locked');
+      b.querySelector('.go').textContent = t('open');
+      this.thumb(p.ip, b);
+    } else {
+      b.innerHTML = '<span class="name"></span><span class="os"></span><span class="ip"></span>';
+    }
+    b.querySelector('.name').textContent = p.name || p.ip;
+    b.querySelector('.os').textContent = os;
+    b.querySelector('.ip').textContent = p.ip;
+    b.title = p.screen ? t('openTitle', p.name || p.ip) : t('kindOff');
+    b.addEventListener('click', () => {
+      location.hash = `#peer=${encodeURIComponent(p.ip)}`;
+    });
+    return b;
   },
 
   render() {
     const q = $('lib-search').value.trim().toLowerCase();
     const list = this.peers
-      .filter((p) => !q || p.name.toLowerCase().includes(q) || p.ip.includes(q))
-      .sort((a, b) => (b.screen ? 1 : 0) - (a.screen ? 1 : 0) || a.name.localeCompare(b.name));
-    const grid = $('lib-grid');
-    grid.replaceChildren(
-      ...list.map((p) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'device';
-        b.dataset.screen = p.screen;
-        b.dataset.ip = p.ip;
-        const kind = p.screen === 'mac' ? t('kindMac') : p.screen ? t('kindReady') : t('kindOff');
-        b.innerHTML =
-          '<div class="thumb"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div>' +
-          '<div class="name"></div><div class="meta"><span class="state"></span><span class="ip"></span></div>';
-        b.querySelector('.name').textContent = p.name || p.ip;
-        if (p.screen) this.thumb(p.ip, b.querySelector('.thumb'));
-        b.querySelector('.state').textContent = kind;
-        b.querySelector('.ip').textContent = p.ip;
-        b.addEventListener('click', () => {
-          location.hash = `#peer=${encodeURIComponent(p.ip)}`;
-        });
-        return b;
-      }),
-    );
+      .filter((p) => !q || (p.name || '').toLowerCase().includes(q) || p.ip.includes(q))
+      .sort((a, b) => (a.name || a.ip).localeCompare(b.name || b.ip));
+    const on = list.filter((p) => p.screen);
+    const off = list.filter((p) => !p.screen);
+    $('lib-grid').replaceChildren(...on.map((p) => this.card(p)));
+    $('lib-off').replaceChildren(...off.map((p) => this.card(p)));
+    $('lib-on-title').hidden = !on.length;
+    $('lib-on-title').textContent = t('groupOn', String(on.length));
+    $('lib-off-title').hidden = !off.length;
+    $('lib-off-title').textContent = t('groupOff', String(off.length));
     const ready = this.peers.filter((p) => p.screen).length;
     $('lib-sub').textContent = this.failed ? t('libFailed') : t('libCount', String(ready), String(this.peers.length));
-    const empty = $('lib-empty');
-    empty.hidden = list.length > 0;
-    empty.textContent = this.peers.length ? t('libNoMatch') : t('libEmpty');
+    $('lib-sub').classList.toggle('bad', !!this.failed);
+    $('lib-empty').hidden = list.length > 0;
+    $('lib-empty-text').textContent = this.peers.length ? t('libNoMatch') : t('libEmpty');
+    // With nothing to open, the instructions are what the page is for.
+    if (!ready && !q) document.querySelector('.help').open = true;
   },
 };
+
+const OS_NAMES = { linux: 'Linux', darwin: 'macOS', windows: 'Windows', ios: 'iOS', android: 'Android' };
 
 // ---------------------------------------------------------------- session
 
@@ -240,10 +263,10 @@ const session = {
       return;
     }
     if (st.error === 'denied') {
-      overlay.error(t('deniedTitle'), st.detail || t('deniedText'), false);
+      overlay.error(t('deniedTitle'), t('deniedText'), false, st.detail);
       return;
     }
-    overlay.error(t('unreachableTitle'), st.detail || t('unreachableText'), true);
+    overlay.error(t('unreachableTitle'), t('unreachableText'), true, st.detail);
   },
 
   start() {
@@ -336,7 +359,7 @@ const session = {
     v.ty = ch <= sh ? (sh - ch) / 2 : Math.max(sh - ch, Math.min(0, v.ty));
     canvas.style.transform = `translate(${v.tx}px, ${v.ty}px) scale(${v.scale})`;
     canvas.classList.toggle('crisp', v.scale * (window.devicePixelRatio || 1) >= 2);
-    $('bar-scale').textContent = v.mode === 'fit' ? t('scaleFit') : t('scaleActual');
+    for (const b of $('view-scale').children) b.setAttribute('aria-checked', String(b.dataset.scale === v.mode));
   },
 
   toRemote(clientX, clientY) {
@@ -406,8 +429,11 @@ const session = {
     if (!this.rfb) return;
     const m = this.meter;
     const rate = m.kbps >= 1000 ? `${(m.kbps / 1000).toFixed(1)} Mb/s` : `${Math.round(m.kbps)} kb/s`;
-    $('bar-stats').textContent = `${Math.round(m.fps)} fps · ${rate}`;
+    $('bar-rate').textContent = `${Math.round(m.fps)} fps · ${rate}`;
     $('bar-stats').title = `${this.rfb.width}×${this.rfb.height}`;
+    $('view-stats').textContent = `${this.rfb.width}×${this.rfb.height} · ${Math.round(m.fps)} fps · ${rate}`;
+    // Amber while the link cannot keep up with the picture.
+    $('bar-health').classList.toggle('slow', this.auto <= 3 && prefs.get('quality', 'auto') === 'auto');
   },
 
   applyQuality() {
@@ -515,9 +541,12 @@ const overlay = {
   show(title, text, { spin = false, login = false, retry = false, back = false } = {}) {
     $('overlay').hidden = false;
     $('overlay-spin').hidden = !spin;
+    $('overlay-lock').hidden = !login;
+    $('overlay-warn').hidden = spin || login;
     $('overlay-title').textContent = title;
     $('overlay-text').textContent = text;
     $('overlay-text').hidden = !text;
+    $('overlay-detail').hidden = true;
     $('login').hidden = !login;
     $('overlay-retry').hidden = !retry;
     $('overlay-back').hidden = !back;
@@ -525,8 +554,12 @@ const overlay = {
   busy(title, text) {
     this.show(title, text, { spin: true, back: info.library });
   },
-  error(title, text, retry) {
+  // error says what went wrong in the reader's language; detail is
+  // the device's or the gateway's own word for it, shown small.
+  error(title, text, retry, detail = '') {
     this.show(title, text, { retry, back: info.library });
+    $('overlay-detail').textContent = detail;
+    $('overlay-detail').hidden = !detail;
     if (retry) $('overlay-retry').focus();
   },
   login(needUser, rejected, mac) {
@@ -550,13 +583,33 @@ function toast(text) {
   toastTimer = setTimeout(() => (el.hidden = true), 2200);
 }
 
+// Each panel hangs under the toolbar button that opens it.
+const POPS = { 'view-pop': 'bar-view', 'keys-pop': 'bar-keys', 'clip-pop': 'bar-clip', 'files-pop': 'bar-file' };
+
 function closePops(except) {
-  for (const id of ['keys-pop', 'clip-pop', 'files-pop']) if (id !== except) $(id).hidden = true;
+  for (const [id, button] of Object.entries(POPS)) {
+    if (id === except) continue;
+    $(id).hidden = true;
+    $(button).setAttribute('aria-expanded', 'false');
+  }
+}
+
+function placePop(id) {
+  const pop = $(id);
+  if (pop.hidden) return;
+  const b = $(POPS[id]).getBoundingClientRect();
+  const bar = $('bar').getBoundingClientRect();
+  const w = pop.offsetWidth;
+  const left = Math.max(8, Math.min(window.innerWidth - w - 8, b.left + b.width / 2 - w / 2));
+  pop.style.left = `${left}px`;
+  pop.style.top = `${bar.bottom + 8}px`;
 }
 
 function togglePop(id) {
   closePops(id);
   $(id).hidden = !$(id).hidden;
+  $(POPS[id]).setAttribute('aria-expanded', String(!$(id).hidden));
+  placePop(id);
   if ($(id).hidden) stage.focus({ preventScroll: true });
 }
 
@@ -823,18 +876,33 @@ $('login').addEventListener('submit', (e) => {
   session.connect();
 });
 
-$('bar-scale').addEventListener('click', () => {
+$('bar-view').addEventListener('click', () => togglePop('view-pop'));
+$('view-full').addEventListener('click', () => {
+  closePops();
+  $('bar-full').click();
+});
+$('view-scale').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
   const v = session.view;
-  v.mode = v.mode === 'fit' ? 'actual' : 'fit';
+  v.mode = b.dataset.scale;
   v.zoom = 1;
   prefs.set('scale', v.mode);
   session.layout();
 });
-$('bar-quality').addEventListener('change', (e) => {
-  prefs.set('quality', e.target.value);
+function showQuality() {
+  const q = prefs.get('quality', 'auto');
+  for (const b of $('view-quality').children) b.setAttribute('aria-checked', String(b.dataset.q === q));
+}
+$('view-quality').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  prefs.set('quality', b.dataset.q);
+  showQuality();
   session.applyQuality();
-  stage.focus({ preventScroll: true });
 });
+// A click on the picture puts a panel away.
+stage.addEventListener('pointerdown', () => closePops(), true);
 $('bar-keys').addEventListener('click', () => togglePop('keys-pop'));
 $('bar-clip').addEventListener('click', () => {
   togglePop('clip-pop');
@@ -862,7 +930,8 @@ $('bar-full').addEventListener('click', async () => {
 });
 document.addEventListener('fullscreenchange', () => {
   if (!document.fullscreenElement && navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
-  $('bar-full').textContent = document.fullscreenElement ? t('fullExit') : t('full');
+  label('bar-full', document.fullscreenElement ? t('fullExit') : t('full'));
+  $('view-full').textContent = document.fullscreenElement ? t('fullExit') : t('full');
   session.layout();
 });
 
@@ -988,6 +1057,7 @@ async function listFiles() {
     size.className = 'size';
     size.textContent = fileSize(f.bytes);
     b.append(name, size);
+    b.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>');
     b.addEventListener('click', () => getFile(f.name));
     const li = document.createElement('li');
     li.append(b);
@@ -1133,28 +1203,62 @@ $('bar-audio').addEventListener('click', () => {
 Object.defineProperty(session, 'audioStats', { get: () => (sound.player ? sound.player.stats : null) });
 
 $('lib-search').addEventListener('input', () => library.render());
-$('lib-refresh').addEventListener('click', () => library.load());
+$('lib-search').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    const first = document.querySelector('#lib-grid .device') || document.querySelector('#lib-off .device');
+    if (first) first.click();
+  } else if (e.key === 'Escape') {
+    e.target.value = '';
+    library.render();
+  }
+});
+$('lib-refresh').addEventListener('click', async () => {
+  const b = $('lib-refresh');
+  b.classList.add('busy');
+  library.thumbs.forEach((v) => (v.at = 0));
+  await library.load();
+  setTimeout(() => b.classList.remove('busy'), 400);
+});
+// "/" starts a search from anywhere in the library.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== '/' || $('library').hidden || e.target === $('lib-search') || e.ctrlKey || e.metaKey || e.altKey) return;
+  e.preventDefault();
+  $('lib-search').focus();
+});
 
-window.addEventListener('resize', () => session.layout());
+window.addEventListener('resize', () => {
+  session.layout();
+  for (const id of Object.keys(POPS)) placePop(id);
+});
 window.addEventListener('focus', () => session.pullLocal());
 if (window.visualViewport) window.visualViewport.addEventListener('resize', () => session.layout());
 
 // ---------------------------------------------------------------- boot
 
+// label names a toolbar button: the text beside its icon, which a
+// narrow window hides, and the name a pointer or a screen reader gets.
+function label(id, text) {
+  const b = $(id);
+  b.querySelector('.label').textContent = text;
+  b.title = text;
+  b.setAttribute('aria-label', text);
+}
+
 function applyStrings() {
   document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : 'en';
-  $('lib-refresh').textContent = t('refresh');
+  $('lib-refresh').title = t('refresh');
+  $('lib-refresh').setAttribute('aria-label', t('refresh'));
   $('lib-search').placeholder = t('search');
   $('help-title').textContent = t('helpTitle');
   $('help-body').innerHTML = t('helpBody');
-  $('bar-keys').textContent = t('keys');
-  $('bar-clip').textContent = t('clipboard');
-  $('bar-file').textContent = t('file');
+  label('bar-keys', t('keys'));
+  label('bar-clip', t('clipboard'));
+  label('bar-file', t('file'));
   $('files-send').textContent = t('filesSend');
   $('files-refresh').textContent = t('filesRefresh');
-  $('bar-audio').textContent = t('audio');
-  $('bar-kbd').textContent = t('keyboard');
-  $('bar-full').textContent = t('full');
+  label('bar-audio', t('audio'));
+  label('bar-kbd', t('keyboard'));
+  label('bar-full', t('full'));
   $('bar-back').title = t('back');
   $('bar-pin').title = t('hideBar');
   $('bar-show').title = t('showBar');
@@ -1168,19 +1272,25 @@ function applyStrings() {
   $('login').querySelector('button').textContent = t('connect');
   $('overlay-retry').textContent = t('retry');
   $('overlay-back').textContent = t('allScreens');
-  const sel = $('bar-quality');
+  label('bar-view', t('view'));
+  $('view-quality-label').textContent = t('quality');
+  $('view-scale-label').textContent = t('scaleLabel');
   for (const q of ['auto', 'low', 'medium', 'high', 'lossless']) {
-    const o = document.createElement('option');
-    o.value = q;
-    o.textContent = t(`q_${q}`);
-    sel.append(o);
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.q = q;
+    b.setAttribute('role', 'radio');
+    b.textContent = t(`q_${q}`);
+    $('view-quality').append(b);
   }
-  sel.value = prefs.get('quality', 'auto');
-  sel.title = t('quality');
+  showQuality();
+  for (const b of $('view-scale').children) b.textContent = t(b.dataset.scale === 'fit' ? 'scaleFit' : 'scaleActual');
   $('opt-cmd').checked = prefs.get('swapCmd', isMac);
   $('opt-cmd').closest('label').hidden = !isMac;
   $('bar-kbd').hidden = !coarse;
   $('bar-full').hidden = !document.fullscreenEnabled;
+  $('view-full').hidden = !document.fullscreenEnabled;
+  $('view-full').textContent = t('full');
   setPinned(prefs.get('bar', true));
 }
 

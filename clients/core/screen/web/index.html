@@ -17,15 +17,32 @@
   <body>
     <main id="library" hidden>
       <header class="lib-head">
-        <div>
-          <h1>bamboo <span>screens</span></h1>
-          <p id="lib-sub"></p>
+        <div class="brand">
+          <img src="icon.svg" alt="" width="40" height="40" />
+          <div>
+            <h1>bamboo <span>screens</span></h1>
+            <p id="lib-sub"></p>
+          </div>
         </div>
-        <button id="lib-refresh" class="ghost" type="button"></button>
+        <div class="lib-tools">
+          <label class="search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /></svg>
+            <input id="lib-search" type="search" autocomplete="off" spellcheck="false" />
+            <kbd>/</kbd>
+          </label>
+          <button id="lib-refresh" class="icon" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" /></svg>
+          </button>
+        </div>
       </header>
-      <input id="lib-search" type="search" autocomplete="off" spellcheck="false" />
+      <h2 id="lib-on-title" class="group" hidden></h2>
       <section id="lib-grid" class="grid" aria-live="polite"></section>
-      <p id="lib-empty" class="empty" hidden></p>
+      <h2 id="lib-off-title" class="group" hidden></h2>
+      <section id="lib-off" class="rows"></section>
+      <div id="lib-empty" class="empty" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></svg>
+        <p id="lib-empty-text"></p>
+      </div>
       <details class="help">
         <summary id="help-title"></summary>
         <div id="help-body"></div>
@@ -43,16 +60,36 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
         </button>
         <span id="bar-name"></span>
-        <span id="bar-stats"></span>
+        <span id="bar-stats"><i id="bar-health"></i><span id="bar-rate"></span></span>
         <span class="sep"></span>
-        <select id="bar-quality"></select>
-        <button id="bar-scale" type="button"></button>
-        <button id="bar-keys" type="button" aria-haspopup="true"></button>
-        <button id="bar-clip" type="button"></button>
-        <button id="bar-file" type="button"></button>
-        <button id="bar-audio" type="button" aria-pressed="false" hidden></button>
-        <button id="bar-kbd" type="button" hidden></button>
-        <button id="bar-full" type="button"></button>
+        <button id="bar-view" type="button" aria-haspopup="true" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h8M18 7h2M4 17h2M12 17h8" /><circle cx="15" cy="7" r="2.5" /><circle cx="9" cy="17" r="2.5" /></svg>
+          <span class="label"></span>
+        </button>
+        <button id="bar-keys" type="button" aria-haspopup="true" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h6v6H9z" /><path d="M9 9V7a2 2 0 1 0-2 2h2M15 9V7a2 2 0 1 1 2 2h-2M9 15v2a2 2 0 1 1-2-2h2M15 15v2a2 2 0 1 0 2-2h-2" /></svg>
+          <span class="label"></span>
+        </button>
+        <button id="bar-kbd" type="button" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2" /><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8" /></svg>
+          <span class="label"></span>
+        </button>
+        <button id="bar-clip" type="button" aria-haspopup="true" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="12" height="16" rx="2" /><path d="M9.5 5a2.5 2.5 0 0 1 5 0M9.5 11h5M9.5 15h3" /></svg>
+          <span class="label"></span>
+        </button>
+        <button id="bar-file" type="button" aria-haspopup="true" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>
+          <span class="label"></span>
+        </button>
+        <button id="bar-audio" type="button" aria-pressed="false" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l5 4V6l-5 4z" /><path class="waves" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" /></svg>
+          <span class="label"></span>
+        </button>
+        <button id="bar-full" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+          <span class="label"></span>
+        </button>
         <button id="bar-pin" class="icon" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg>
         </button>
@@ -60,6 +97,18 @@
       <button id="bar-show" class="icon" type="button" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
       </button>
+
+      <div id="view-pop" class="pop" hidden>
+        <div id="view-quality-label" class="pop-label"></div>
+        <div id="view-quality" class="seg" role="radiogroup"></div>
+        <div id="view-scale-label" class="pop-label"></div>
+        <div id="view-scale" class="seg" role="radiogroup">
+          <button data-scale="fit" type="button" role="radio"></button>
+          <button data-scale="actual" type="button" role="radio"></button>
+        </div>
+        <button id="view-full" class="narrow" type="button"></button>
+        <div id="view-stats" class="pop-note"></div>
+      </div>
 
       <div id="keys-pop" class="pop" hidden>
         <button data-chord="ctrl-alt-del" type="button">Ctrl + Alt + Del</button>
@@ -79,12 +128,12 @@
           <button id="files-send" class="primary" type="button"></button>
           <button id="files-refresh" type="button"></button>
         </div>
-        <div id="files-label"></div>
+        <div id="files-label" class="pop-note"></div>
         <ul id="files-list"></ul>
       </div>
 
       <div id="clip-pop" class="pop" hidden>
-        <label id="clip-label" for="clip-text"></label>
+        <label id="clip-label" class="pop-label" for="clip-text"></label>
         <textarea id="clip-text" rows="5" spellcheck="false"></textarea>
         <div class="row">
           <button id="clip-send" class="primary" type="button"></button>
@@ -95,9 +144,14 @@
 
       <div id="overlay" hidden>
         <div class="card">
-          <div id="overlay-spin" class="spin"></div>
+          <div id="overlay-mark">
+            <div id="overlay-spin" class="spin"></div>
+            <div id="overlay-lock" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg></div>
+            <div id="overlay-warn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 15H3z" /><path d="M12 10v4M12 17h.01" /></svg></div>
+          </div>
           <h2 id="overlay-title"></h2>
           <p id="overlay-text"></p>
+          <p id="overlay-detail" hidden></p>
           <form id="login" hidden>
             <input id="login-user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" hidden />
             <input id="login-pass" type="password" autocomplete="current-password" />

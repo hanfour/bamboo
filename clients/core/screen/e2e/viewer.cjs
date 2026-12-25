@@ -114,7 +114,7 @@ async function main() {
   // --- picture -----------------------------------------------------
   await page.goto(`http://127.0.0.1:${webOpen}/`);
   await page.waitForFunction(() => window.__screens && window.__screens.connected, null, { timeout: 10000 });
-  await page.selectOption('#bar-quality', 'lossless');
+  await page.click('#bar-view'); await page.click('#view-quality [data-q=lossless]'); await page.click('#bar-view');
   await exact(page, rfbOpen, 'first picture equals the screen');
 
   // --- pointer and keyboard ----------------------------------------
@@ -214,7 +214,7 @@ async function main() {
   await page.press('#login-pass', 'Enter');
   await page.waitForFunction(() => window.__screens.connected, null, { timeout: 10000 }).catch(() => {});
   check('the right password is accepted', await page.evaluate(() => window.__screens.connected));
-  await page.selectOption('#bar-quality', 'lossless');
+  await page.click('#bar-view'); await page.click('#view-quality [data-q=lossless]'); await page.click('#bar-view');
   await exact(page, rfbPass, 'picture behind the password equals the screen', passFile);
   check('the file button is hidden when files are off', !(await page.isVisible('#bar-file')));
 
