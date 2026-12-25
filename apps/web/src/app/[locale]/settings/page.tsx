@@ -241,7 +241,7 @@ function SessionCard({
  {t('expiresIn', { value: formatDuration(expiresMs - now) })}
  </p>
  ) : (
- <p className="text-amber-300">{t('expiresPast')}</p>
+ <p className="text-warn">{t('expiresPast')}</p>
  )
  ) : null}
  </div>

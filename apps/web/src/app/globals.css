@@ -5,8 +5,9 @@
 /* Theme tokens. The `ink` and `bamboo` grey scales in tailwind.config.ts
  * read these RGB triples, so every component follows the theme without
  * a class change. `:root` holds the light values; `<html class="dark">`
- * swaps in the dark ones (the Cursor-dashboard palette: page #000,
- * surfaces #111). The class is set before first paint by the inline
+ * swaps in the dark ones: page #121212, surfaces a step lighter each
+ * (#181818, #1e1e1e, #262626). The page is not pure black — text on
+ * black glares, and the UI/UX checklist asks for #121212 or lighter. The class is set before first paint by the inline
  * script in src/app/[locale]/layout.tsx and kept by ThemeToggle. The
  * light scales are the dark ones inverted, so a pill button (bamboo-50
  * fill, ink-950 text) is dark-on-light there. */
@@ -44,6 +45,12 @@
   /* The edge of a field: what shows where to type has to stand out
    * from the page at 3:1. Hairlines between rows do not. */
   --field: 138 138 138;
+  /* Status text: failed, needs attention, fine. Each reads at 4.5:1 on
+   * its theme's surfaces; the Tailwind reds and ambers used before were
+   * chosen for the dark theme and were 1.4-2.8:1 on white. */
+  --bad: 185 28 28;
+  --warn: 146 64 14;
+  --good: 4 120 87;
   --heat-1: #dfe4fb;
   --heat-2: #b3c0f5;
   --heat-3: #7f93e8;
@@ -58,12 +65,12 @@ html.dark {
   --ink-300: 149 149 149;
   --ink-400: 119 119 119;
   --ink-500: 85 85 85;
-  --ink-600: 58 58 58;
-  --ink-700: 46 46 46;
-  --ink-800: 34 34 34;
-  --ink-850: 24 24 24;
-  --ink-900: 17 17 17;
-  --ink-950: 0 0 0;
+  --ink-600: 64 64 64;
+  --ink-700: 50 50 50;
+  --ink-800: 38 38 38;
+  --ink-850: 30 30 30;
+  --ink-900: 24 24 24;
+  --ink-950: 18 18 18;
   --bamboo-50: 243 243 243;
   --bamboo-100: 228 228 228;
   --bamboo-200: 196 196 196;
@@ -74,8 +81,11 @@ html.dark {
   --bamboo-700: 68 68 68;
   --bamboo-800: 51 51 51;
   --bamboo-900: 38 38 38;
-  --quiet: 142 142 142;
-  --field: 112 112 112;
+  --quiet: 150 150 150;
+  --field: 120 120 120;
+  --bad: 248 113 113;
+  --warn: 251 191 36;
+  --good: 110 231 183;
   --heat-1: #2a3158;
   --heat-2: #3d4a8a;
   --heat-3: #5468c8;

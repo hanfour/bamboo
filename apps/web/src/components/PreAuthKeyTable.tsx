@@ -2,6 +2,8 @@
 
 'use client';
 
+import { Pagination } from './Pagination';
+import { usePaging } from '@/hooks/usePaging';
 import { useState, useTransition } from 'react';
 import { useTranslations } from 'next-intl';
 import { revokePreAuthKeyAction } from '@/lib/actions';
@@ -21,6 +23,7 @@ type Status = 'revoked' | 'expired' | 'used' | 'reusable' | 'pending';
 // doesn't have to commit to a status enum on the wire.
 export function PreAuthKeyTable({ keys }: { keys: PreAuthKey[] }) {
  const t = useTranslations('preAuthKeys');
+ const paging = usePaging(keys);
  if (keys.length === 0) {
  return (
  <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-quiet">
@@ -42,11 +45,12 @@ export function PreAuthKeyTable({ keys }: { keys: PreAuthKey[] }) {
  </tr>
  </thead>
  <tbody className="divide-y divide-[#777]/20">
- {keys.map((k) => (
+ {paging.rows.map((k) => (
  <PreAuthKeyRow key={k.id} k={k} />
  ))}
  </tbody>
  </table>
+ <Pagination page={paging} setPage={paging.setPage} />
  </div>
  );
 }

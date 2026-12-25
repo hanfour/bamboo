@@ -33,14 +33,16 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --page: #0b0e0c;
-    --card: #131715;
-    --raised: #1a201d;
-    --line: #262d29;
+    /* Dark surfaces start at #121513, not near black: lighter than
+       #121212 as the checklist asks, so text does not glare. */
+    --page: #121513;
+    --card: #191d1b;
+    --raised: #202623;
+    --line: #2c3430;
     --text: #eef3f0;
     --muted: #a3ada8;
-    --faint: #8a958f;
-    --field: #6f7a74;
+    --faint: #929d97;
+    --field: #7a857f;
     --accent: #4fd08c;
     --on-accent: #06140c;
     --accent-soft: rgba(79, 208, 140, 0.14);
@@ -1095,13 +1097,48 @@ kbd {
   }
 }
 
+/* "More" exists for the narrow toolbar only. */
+#bar #bar-more {
+  display: none;
+}
+
 @media (max-width: 640px) {
   #bar {
     left: 8px;
     right: 8px;
     transform: none;
     max-width: none;
-    gap: 2px;
+    gap: 8px;
+  }
+  /* Five buttons of a finger's width fit in 360; nine did not, and were
+     36 wide and 2 apart. The other four are behind "More". */
+  #bar #bar-view,
+  #bar #bar-clip,
+  #bar #bar-file,
+  #bar #bar-audio {
+    display: none;
+  }
+  #bar #bar-more {
+    display: flex;
+  }
+  #bar button,
+  #bar button.icon {
+    width: 44px;
+    height: 44px;
+  }
+  #bar button::after,
+  #bar button.icon::after {
+    inset: 0;
+  }
+  #bar-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #more-pop button {
+    min-height: 44px;
+    text-align: left;
   }
   #bar.hidden {
     transform: translateY(-140%);

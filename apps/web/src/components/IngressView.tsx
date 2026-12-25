@@ -37,7 +37,7 @@ export function IngressView({ list, peers, isAdmin }: { list: IngressList; peers
   return (
     <div className="space-y-6">
       {error && (
-        <div className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-red-400">
+        <div className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-bad">
           {t('errorPrefix')} {error}
         </div>
       )}
@@ -51,8 +51,8 @@ export function IngressView({ list, peers, isAdmin }: { list: IngressList; peers
 const stateTone: Record<IngressState, string> = {
   live: 'border-bamboo-300/60 text-bamboo-200',
   approved: 'border-bamboo-200/30 text-quiet',
-  pending: 'border-amber-500/60 text-amber-400',
-  peerPending: 'border-amber-500/60 text-amber-400',
+  pending: 'border-amber-500/60 text-warn',
+  peerPending: 'border-amber-500/60 text-warn',
 };
 
 type RowProps = { readiness: IngressReadiness; isAdmin: boolean; onError: (e: string | null) => void };
@@ -105,7 +105,7 @@ function ServiceRow({ service: s, readiness, isAdmin, onError }: { service: Ingr
       <td className="px-3 py-2">
         <span className={`inline-flex rounded-full border px-2 py-0.5 text-xs font-medium ${stateTone[state]}`}>{t(`state.${state}`)}</span>
         {s.aclRule && <div className="mt-1 font-mono text-xs text-quiet" title={t('generatedRule')}>{s.aclRule}</div>}
-        {s.live && readiness !== 'ready' && <p className="mt-1 text-xs text-amber-400">{t(`readiness.${readiness}`)}</p>}
+        {s.live && readiness !== 'ready' && <p className="mt-1 text-xs text-warn">{t(`readiness.${readiness}`)}</p>}
       </td>
       <td className="space-x-2 px-3 py-2 whitespace-nowrap">
         {isAdmin && !s.approved && (
@@ -123,7 +123,7 @@ function ServiceRow({ service: s, readiness, isAdmin, onError }: { service: Ingr
           <>
             <button type="button" disabled={pending}
               onClick={() => act(() => deleteIngressAction(s.id))}
-              className="rounded-md border border-red-900/50 px-3 py-0.5 text-xs font-medium text-red-400 hover:bg-red-950/40 disabled:opacity-50">
+              className="rounded-md border border-red-900/50 px-3 py-0.5 text-xs font-medium text-bad hover:bg-red-950/40 disabled:opacity-50">
               {t('actions.confirmDelete')}
             </button>
             <RowButton disabled={pending} onClick={() => setConfirming(false)}>{t('actions.cancel')}</RowButton>
@@ -185,7 +185,7 @@ function CreateForm({ peers, onError }: { peers: Peer[]; onError: (e: string | n
           <Field id="ingress-port" label={t('portLabel')} hint={t('portHint')}>
             <input id="ingress-port" inputMode="numeric" value={port} onChange={(e) => setPort(e.target.value)} disabled={pending} className={inputCls} />
           </Field>
-          {hint && <p className="text-xs text-amber-400 sm:col-span-3">{hint}</p>}
+          {hint && <p className="text-xs text-warn sm:col-span-3">{hint}</p>}
           <div className="sm:col-span-3">
             <button type="button" onClick={submit} disabled={pending}
               className="rounded-full bg-bamboo-50 px-4 py-1.5 text-[13px] font-medium text-ink-950 hover:bg-bamboo-100">
@@ -235,7 +235,7 @@ function TokenPanel({ list, peers, onError }: { list: IngressList; peers: Peer[]
         {list.token ? `${t('current')} ${current} · ${t('expires')} ${formatIngressExpiry(list.token.expiresAt, locale)}` : t('none')}
       </p>
       {peers.length === 0 ? (
-        <p className="text-xs text-amber-400">{t('noIngressPeers')}</p>
+        <p className="text-xs text-warn">{t('noIngressPeers')}</p>
       ) : (
         <div className="flex flex-wrap items-end gap-3">
           <Field id="ingress-token-peer" label={t('peerLabel')}>
@@ -259,7 +259,7 @@ function TokenPanel({ list, peers, onError }: { list: IngressList; peers: Peer[]
             <button type="button" onClick={() => { void copy(revealed); }} className="text-xs text-bamboo-200 underline">{t('copy')}</button>
             <button type="button" onClick={() => setRevealed(null)} className="text-xs text-bamboo-200 underline">{t('close')}</button>
           </div>
-          {copyFailed && <p className="text-xs text-amber-400">{t('copyFailed')}</p>}
+          {copyFailed && <p className="text-xs text-warn">{t('copyFailed')}</p>}
         </div>
       )}
     </section>

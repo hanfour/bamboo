@@ -34,7 +34,7 @@ export function APITokensView({ tokens }: { tokens: APIToken[] }) {
   return (
     <div className="space-y-4">
       {error && (
-        <div className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-red-400">
+        <div className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-bad">
           {t('errorPrefix')} {error}
         </div>
       )}
@@ -259,7 +259,7 @@ function TokenRow({ token, onError }: { token: APIToken; onError: (msg: string |
                   type="button"
                   onClick={doRevoke}
                   disabled={pending}
-                  className="rounded border border-red-900/50 bg-red-900/20 px-2.5 py-1 text-xs font-medium text-red-300 transition-colors hover:bg-red-900/30 disabled:opacity-50"
+                  className="rounded border border-red-900/50 bg-red-900/20 px-2.5 py-1 text-xs font-medium text-bad transition-colors hover:bg-red-900/30 disabled:opacity-50"
                 >
                   {t('actions.confirmRevoke')}
                 </button>
@@ -292,9 +292,9 @@ function StatusBadge({ status }: { status: TokenStatus }) {
   const t = useTranslations('apiTokens.status');
   const styles: Record<TokenStatus, string> = {
     active:
-      'border-emerald-700/40 bg-emerald-900/20 text-emerald-300',
+      'border-emerald-700/40 bg-emerald-900/20 text-good',
     pending: 'border-bamboo-200/30 text-quiet',
-    expired: 'border-amber-700/40 bg-amber-900/20 text-amber-300',
+    expired: 'border-amber-700/40 bg-amber-900/20 text-warn',
     revoked: 'border-ink-700 bg-ink-800 text-quiet',
   };
   return (
@@ -369,7 +369,7 @@ function TokenRevealModal({ minted, onClose }: { minted: MintedToken; onClose: (
           <code className="block break-all rounded border border-amber-900/50 bg-amber-900/20 px-2 py-1.5 font-mono text-xs text-amber-100">
             {minted.token}
           </code>
-          <p className="text-xs text-amber-300/80">{t('warning')}</p>
+          <p className="text-xs text-warn">{t('warning')}</p>
         </div>
         <div className="rounded-lg p-3 text-xs text-quiet bg-ink-900">
           <p className="mb-1 font-medium text-bamboo-100">{t('usageLabel')}</p>

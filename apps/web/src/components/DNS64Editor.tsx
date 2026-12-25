@@ -98,7 +98,7 @@ export function DNS64Editor({
       {result && !result.ok && (
         <div
           role="alert"
-          className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-red-400"
+          className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-bad"
         >
           {t('saveError')}: {result.msg}
         </div>

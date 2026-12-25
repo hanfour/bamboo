@@ -672,7 +672,13 @@ function toast(text) {
 }
 
 // Each panel hangs under the toolbar button that opens it.
-const POPS = { 'view-pop': 'bar-view', 'keys-pop': 'bar-keys', 'clip-pop': 'bar-clip', 'files-pop': 'bar-file' };
+const POPS = {
+  'view-pop': 'bar-view',
+  'keys-pop': 'bar-keys',
+  'clip-pop': 'bar-clip',
+  'files-pop': 'bar-file',
+  'more-pop': 'bar-more',
+};
 
 function closePops(except) {
   for (const [id, button] of Object.entries(POPS)) {
@@ -992,6 +998,35 @@ $('view-quality').addEventListener('click', (e) => {
 // A click on the picture puts a panel away.
 stage.addEventListener('pointerdown', () => closePops(), true);
 $('bar-keys').addEventListener('click', () => togglePop('keys-pop'));
+
+// A narrow toolbar has room for five buttons of a finger's width, not
+// nine. The ones used all the time stay (back, keyboard, keys, hide);
+// Display, Clipboard, Files and Sound move behind "More". Each row
+// there stands for its toolbar button — same name, same availability,
+// same pressed state — and presses it, so there is one behaviour, not
+// two. Which of the two is on screen is the style sheet's decision.
+function syncMore() {
+  for (const row of $('more-pop').querySelectorAll('[data-for]')) {
+    const target = $(row.dataset.for);
+    row.hidden = target.hidden;
+    row.textContent = target.getAttribute('aria-label') || '';
+    if (target.hasAttribute('aria-pressed')) {
+      row.setAttribute('role', 'menuitemcheckbox');
+      row.setAttribute('aria-checked', target.getAttribute('aria-pressed'));
+      row.setAttribute('aria-pressed', target.getAttribute('aria-pressed'));
+    }
+  }
+}
+$('bar-more').addEventListener('click', () => {
+  syncMore();
+  togglePop('more-pop');
+});
+$('more-pop').addEventListener('click', (e) => {
+  const row = e.target.closest('[data-for]');
+  if (!row) return;
+  closePops();
+  $(row.dataset.for).click();
+});
 $('bar-clip').addEventListener('click', () => {
   togglePop('clip-pop');
   if (!$('clip-pop').hidden) $('clip-text').focus();
@@ -1353,6 +1388,7 @@ function applyStrings() {
   $('files-refresh').textContent = t('filesRefresh');
   label('bar-audio', t('audio'));
   label('bar-kbd', t('keyboard'));
+  label('bar-more', t('more'));
   label('bar-full', t('full'));
   $('bar-back').title = t('back');
   $('bar-pin').title = t('hideBar');

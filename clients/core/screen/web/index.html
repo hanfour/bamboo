@@ -97,6 +97,10 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
           <span class="label"></span>
         </button>
+        <button id="bar-more" type="button" aria-haspopup="true" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.6" /></svg>
+          <span class="label"></span>
+        </button>
         <button id="bar-pin" class="icon" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg>
         </button>
@@ -117,6 +121,12 @@
         <div id="view-stats" class="pop-note"></div>
       </div>
 
+      <div id="more-pop" class="pop" role="menu" hidden>
+        <button data-for="bar-view" role="menuitem" type="button"></button>
+        <button data-for="bar-clip" role="menuitem" type="button"></button>
+        <button data-for="bar-file" role="menuitem" type="button"></button>
+        <button data-for="bar-audio" role="menuitem" type="button"></button>
+      </div>
       <div id="keys-pop" class="pop" hidden>
         <button data-chord="ctrl-alt-del" type="button">Ctrl + Alt + Del</button>
         <button data-key="Escape" type="button">Esc</button>

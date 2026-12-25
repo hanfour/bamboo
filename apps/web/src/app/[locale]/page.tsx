@@ -108,7 +108,7 @@ function Dashboard({
  <dd
  className={
  overview.recommendationCount > 0
- ? 'font-medium text-amber-300'
+ ? 'font-medium text-warn'
  : 'text-bamboo-50'
  }
  >

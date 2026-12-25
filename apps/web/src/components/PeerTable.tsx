@@ -94,7 +94,7 @@ export function PeerTable({ peers, latestClientVersion, selectedId, onSelect }: 
  {/* A name has a limit here: a long one is cut with "…" (the
  whole name is in the title and in the drawer) so it cannot
  push Status and the row menu off the screen. */}
- <span className="max-w-[9rem] truncate" title={p.hostname}>
+ <span className="max-w-[8rem] truncate" title={p.hostname}>
  {p.hostname}
  </span>
  </span>
@@ -181,7 +181,7 @@ function DnsNameCell({ name }: { name: string | undefined }) {
  }
  return (
  <span
- className="block max-w-[9rem] truncate whitespace-nowrap font-mono text-xs"
+ className="block max-w-[8rem] truncate whitespace-nowrap font-mono text-xs"
  title={`${name}.bamboo`}
  >
  <span className="text-bamboo-100">{name}</span>
@@ -228,8 +228,10 @@ function ClientVersionCell({
  return (
  <span className="font-mono text-xs">
   {version}{' '}
+  {/* On a line of its own, whole: left to wrap it broke into three
+      lines ("0.1.14", "↑", "0.1.29") and made every row taller. */}
   <span
-   className="text-amber-300"
+   className="block whitespace-nowrap text-warn"
    aria-label={t('upgradeAvailable', { current: version, latest })}
   >
    ↑ {latest}

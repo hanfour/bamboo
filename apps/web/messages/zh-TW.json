@@ -835,6 +835,13 @@
     "expiryHint": "邀請有時效，過期需請管理員重新建立。"
   },
   "common": {
+    "paging": {
+      "label": "分頁",
+      "range": "第 {from}–{to} 筆，共 {total} 筆",
+      "position": "第 {page} / {pages} 頁",
+      "previous": "上一頁",
+      "next": "下一頁"
+    },
     "ago": "{value} 前",
     "never": "從未",
     "loading": "載入中…",

@@ -52,6 +52,10 @@ const config: Config = {
         // Secondary text. One value that passes WCAG AA on every surface;
         // use it instead of an opacity on bamboo-200.
         quiet: 'rgb(var(--quiet) / <alpha-value>)',
+        // Status text, per theme: text-bad, text-warn, text-good.
+        bad: 'rgb(var(--bad) / <alpha-value>)',
+        warn: 'rgb(var(--warn) / <alpha-value>)',
+        good: 'rgb(var(--good) / <alpha-value>)',
         bamboo: {
           50: 'rgb(var(--bamboo-50) / <alpha-value>)',
           100: 'rgb(var(--bamboo-100) / <alpha-value>)',

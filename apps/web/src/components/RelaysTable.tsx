@@ -95,7 +95,7 @@ function RelayRow({ relay }: { relay: Relay }) {
           // to track to a different column to learn the cause.
           // Stage 1 already strips the URL prefix server-side so
           // this stays compact.
-          <div className="mt-1 max-w-xs truncate text-xs text-amber-400/80" title={relay.lastHealthError}>
+          <div className="mt-1 max-w-xs truncate text-xs text-warn" title={relay.lastHealthError}>
             {relay.lastHealthError}
           </div>
         )}
@@ -129,7 +129,7 @@ function HealthBadge({ status }: { status: RelayHealthStatus }) {
   const t = useTranslations('relays.health');
   const cls = {
     healthy: 'border-bamboo-300/60 text-bamboo-200',
-    unhealthy: 'border-amber-500/60 text-amber-400',
+    unhealthy: 'border-amber-500/60 text-warn',
     unknown: 'border-bamboo-200/30 text-quiet',
   }[status];
   return (

@@ -2,6 +2,8 @@
 
 'use client';
 
+import { Pagination } from './Pagination';
+import { usePaging } from '@/hooks/usePaging';
 import { useState, useTransition } from 'react';
 import { useTranslations } from 'next-intl';
 import { eraseUserAction, signOutAllSessionsAction } from '@/lib/actions';
@@ -27,6 +29,7 @@ export function UsersTable({
  meIsAdmin: boolean;
 }) {
  const t = useTranslations('users');
+ const paging = usePaging(users);
  if (users.length === 0) {
  return <UsersEmptyState />;
  }
@@ -44,7 +47,7 @@ export function UsersTable({
  </tr>
  </thead>
  <tbody className="divide-y divide-[#777]/20">
- {users.map((u) => (
+ {paging.rows.map((u) => (
  <tr key={u.id} className="text-bamboo-100">
  <td className="px-4 py-3">
  <div className="flex items-center gap-3">
@@ -88,6 +91,7 @@ export function UsersTable({
  ))}
  </tbody>
  </table>
+ <Pagination page={paging} setPage={paging.setPage} />
  </div>
  );
 }
@@ -118,7 +122,7 @@ function SignOutAllSessionsButton({
  if (error) {
  return (
  <div className="space-y-1">
- <span className="text-red-400">{error}</span>
+ <span className="text-bad">{error}</span>
  <button
  type="button"
  onClick={() => setError(null)}
@@ -133,7 +137,7 @@ function SignOutAllSessionsButton({
  if (confirming) {
  return (
  <div className="flex items-center gap-2">
- <span className="text-amber-400">
+ <span className="text-warn">
  {isSelf ? t('confirmSignOutAllSelf') : t('confirmSignOutAll', { email })}
  </span>
  <button
@@ -148,7 +152,7 @@ function SignOutAllSessionsButton({
  setConfirming(false);
  })
  }
- className="font-medium text-amber-400 underline hover:text-amber-300 disabled:opacity-50"
+ className="font-medium text-warn underline hover:text-amber-300 disabled:opacity-50"
  >
  {pending ? t('working') : t('confirmYes')}
  </button>
@@ -197,7 +201,7 @@ function EraseUserButton({ id, email }: { id: string; email: string }) {
  if (error) {
  return (
  <div className="space-y-1">
- <span className="text-red-400">{error}</span>
+ <span className="text-bad">{error}</span>
  <button
  type="button"
  onClick={() => setError(null)}
@@ -212,7 +216,7 @@ function EraseUserButton({ id, email }: { id: string; email: string }) {
  if (confirming) {
  return (
  <div className="flex items-center gap-2">
- <span className="text-amber-400">{t('confirmErase', { email })}</span>
+ <span className="text-warn">{t('confirmErase', { email })}</span>
  <button
  type="button"
  disabled={pending}
@@ -225,7 +229,7 @@ function EraseUserButton({ id, email }: { id: string; email: string }) {
  setConfirming(false);
  })
  }
- className="font-medium text-red-400 underline hover:text-red-300 disabled:opacity-50"
+ className="font-medium text-bad underline hover:text-red-300 disabled:opacity-50"
  >
  {pending ? t('working') : t('confirmYes')}
  </button>

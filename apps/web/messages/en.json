@@ -835,6 +835,13 @@
     "expiryHint": "Invitations expire. Ask the admin to re-issue if the link no longer works."
   },
   "common": {
+    "paging": {
+      "label": "Pages",
+      "range": "{from}–{to} of {total}",
+      "position": "Page {page} of {pages}",
+      "previous": "Previous",
+      "next": "Next"
+    },
     "ago": "{value} ago",
     "never": "Never",
     "loading": "Loading…",

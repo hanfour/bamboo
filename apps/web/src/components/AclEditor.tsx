@@ -268,13 +268,13 @@ function SourceTab({
         </div>
       )}
       {validation && !validation.ok && (
-        <div className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-red-400">
+        <div className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-bad">
           {tEdit('errorPrefix')}{' '}
           <code className="font-mono text-xs">{validation.error}</code>
         </div>
       )}
       {stale && (
-        <div role="alert" className="space-y-2 rounded-md border border-amber-700/50 px-3 py-2 text-sm text-amber-300">
+        <div role="alert" className="space-y-2 rounded-md border border-amber-700/50 px-3 py-2 text-sm text-warn">
           <p>{tEdit('staleRevision')}</p>
           <div className="flex flex-wrap gap-2">
             <button
@@ -300,7 +300,7 @@ function SourceTab({
         </div>
       )}
       {error && !error.stale && (
-        <div role="alert" className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-red-400">
+        <div role="alert" className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-bad">
           {tEdit('errorPrefix')} <code className="font-mono text-xs">{error.msg}</code>
         </div>
       )}
@@ -352,7 +352,7 @@ function PreviewTab({ hclSource, editing }: { hclSource: string; editing: boolea
         </p>
       )}
       {state.kind === 'error' && (
-        <div className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-red-400">
+        <div className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-bad">
           {t('error')}: <code className="font-mono text-xs">{state.message}</code>
         </div>
       )}
@@ -438,7 +438,7 @@ function SimulationMatrix({ simulation }: { simulation: PolicySimulation }) {
                       key={dstId}
                       className={[
                         'p-2 text-center text-xs font-medium bg-ink-900',
-                        allow ? 'text-bamboo-300' : 'text-red-400/70',
+                        allow ? 'text-bamboo-300' : 'text-bad',
                       ].join(' ')}
                       title={
                         edge?.allowedIps && edge.allowedIps.length > 0
@@ -502,7 +502,7 @@ function VersionsTab({
     <div className="space-y-3">
       <p className="text-sm text-quiet">{t('description')}</p>
       {error && (
-        <div className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-red-400">
+        <div className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-bad">
           {error}
         </div>
       )}

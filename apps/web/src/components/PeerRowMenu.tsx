@@ -138,13 +138,13 @@ export function PeerRowMenu({ peer }: { peer: Peer }) {
  <li>
  {confirmDelete ? (
  <div className="space-y-1 px-3 py-2">
- <p className="text-xs text-red-400">{t('confirmDelete')}</p>
+ <p className="text-xs text-bad">{t('confirmDelete')}</p>
  <div className="flex gap-2">
  <button
  type="button"
  onClick={runDelete}
  disabled={pending}
- className="flex-1 rounded border border-red-900/50 bg-red-900/20 px-2 py-1 text-xs font-medium text-red-300 transition-colors hover:bg-red-900/30 disabled:opacity-50"
+ className="flex-1 rounded border border-red-900/50 bg-red-900/20 px-2 py-1 text-xs font-medium text-bad transition-colors hover:bg-red-900/30 disabled:opacity-50"
  >
  {running === 'delete' ? t('working') : t('confirmYes')}
  </button>
@@ -182,7 +182,7 @@ export function PeerRowMenu({ peer }: { peer: Peer }) {
  {error && (
  <div
  role="alert"
- className="border-t border-ink-800 bg-red-900/15 px-3 py-2 text-xs text-red-300"
+ className="border-t border-ink-800 bg-red-900/15 px-3 py-2 text-xs text-bad"
  >
  {t('errorPrefix')} {error}
  </div>

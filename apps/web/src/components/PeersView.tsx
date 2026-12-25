@@ -2,6 +2,8 @@
 
 'use client';
 
+import { Pagination } from './Pagination';
+import { usePaging } from '@/hooks/usePaging';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -123,6 +125,9 @@ export function PeersView({
         .some((v) => String(v).toLowerCase().includes(q));
     });
   }, [active, filter, query]);
+  // One page of the list at a time; a new tab or search starts at its
+  // first page.
+  const paging = usePaging(shown, `${filter}\u0000${query.trim().toLowerCase()}`);
 
   return (
     <div className="space-y-6">
@@ -160,11 +165,12 @@ export function PeersView({
         </div>
       </div>
       <PeerTable
-        peers={shown}
+        peers={paging.rows}
         latestClientVersion={latestClientVersion}
         selectedId={wanted ?? undefined}
         onSelect={(id) => setSelected(id)}
       />
+      <Pagination page={paging} setPage={paging.setPage} />
       <PeerDrawer
         peerResult={loadingPeer ? null : selectedPeer}
         loading={loadingPeer}

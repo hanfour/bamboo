@@ -211,7 +211,7 @@ function DrawerBody({
  type="button"
  onClick={() => setError(null)}
  aria-label={t('close')}
- className="shrink-0 rounded px-1 text-red-300/80 hover:text-red-200"
+ className="shrink-0 rounded px-1 text-bad hover:text-red-200"
  >
  ×
  </button>
@@ -726,7 +726,7 @@ function RouteApprovalRow({
  <span
  aria-hidden="true"
  title={t('routeConflicts.summary', { count: conflicts.length })}
- className="text-xs text-amber-300"
+ className="text-xs text-warn"
  >
  ⚠ {conflicts.length}
  </span>
@@ -734,7 +734,7 @@ function RouteApprovalRow({
  {pending && <span className="text-xs text-quiet">{t('inline.working')}</span>}
  </label>
  {hasConflicts && (
- <ul className="mt-1.5 space-y-0.5 pl-7 text-xs text-amber-200/80">
+ <ul className="mt-1.5 space-y-0.5 pl-7 text-xs text-warn">
  {conflicts.map((c) => (
  <li key={`${c.otherPeerId}:${c.otherCidr}:${c.kind}`}>
  {t(`routeConflicts.kind.${c.kind}` as never, {

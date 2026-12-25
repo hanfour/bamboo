@@ -105,7 +105,7 @@ function PendingPeerRow({ peer, isLast }: { peer: Peer; isLast: boolean }) {
           </span>
         </div>
         {error && (
-          <p className="text-xs text-red-300/80" role="alert">
+          <p className="text-xs text-bad" role="alert">
             {error}
           </p>
         )}
