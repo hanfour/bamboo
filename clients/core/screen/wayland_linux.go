@@ -848,3 +848,6 @@ func (b *wayland) Close() error {
 	b.c.fail(errors.New("closed"))
 	return nil
 }
+
+// Gone is closed when the connection to the compositor is lost.
+func (b *wayland) Gone() <-chan struct{} { return b.c.closed }

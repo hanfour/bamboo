@@ -143,10 +143,16 @@ func (h *Host) Run(ctx context.Context) error {
 	tick := time.NewTicker(pointerPoll)
 	defer tick.Stop()
 	var last, lastFull time.Time
+	var gone <-chan struct{}
+	if l, ok := h.b.(Lifetime); ok {
+		gone = l.Gone()
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-gone:
+			return ErrDisplayGone
 		case <-h.b.Notify():
 		case <-h.wake:
 		case <-tick.C:
@@ -1014,12 +1020,23 @@ func (h *Host) serve(ctx context.Context, conn net.Conn, who, password string) e
 	// The first frame must come from a capture made after this viewer
 	// arrived.
 	fresh := false
+	// fullAsked is set while a request for the whole picture waits
+	// for its capture.
+	fullAsked := false
 
 	for {
 		pending, full := c.Peek()
+		if pending && full && !fullAsked {
+			// A viewer that asks for the whole picture is shown the
+			// screen as it is now, not as it was last captured:
+			// changes the display has reported may still be
+			// waiting for a viewer to want them.
+			fullAsked, fresh = true, false
+		}
 		ready, refreshIn := s.work()
 		if pending && fresh && (full || ready) {
 			s.hungry.Store(false)
+			fullAsked = false
 			_, full = c.Take()
 			if err := s.send(full); err != nil {
 				if errors.Is(err, rfb.ErrResize) {

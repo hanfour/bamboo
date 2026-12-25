@@ -447,9 +447,10 @@ func TestWaylandResizeAndCompositorExit(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	update(t, r.c, false)
 	// The last pointer move may have landed between two frames of
-	// the compositor, where its damage answers no request; the
-	// backend's later look repairs that, so the picture is given a
-	// few seconds to become exact.
+	// the compositor, where its damage answers no request. The
+	// backend looks again shortly after, and each request for the
+	// whole picture is answered from a new capture, so the picture
+	// becomes exact within a few tries.
 	deadline = time.Now().Add(6 * time.Second)
 	for {
 		want, w, _ := r.grim()

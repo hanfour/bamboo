@@ -19,6 +19,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -492,15 +493,34 @@ func (c *endpointCache) observe(found []string, err error) []string {
 // Most NAT types map an external port keyed on the internal source
 // port — discovering with a different port would yield an endpoint
 // other peers can't actually dial. See Finding #4.
+//
+// The host's own private addresses follow the STUN result, so two
+// devices on one network reach each other directly, also where no
+// STUN server answers. Peers order what they are given; see
+// wg.OrderCandidates.
 func discoverEndpoints(wgPort uint16) []string {
+	out := discoverPublicEndpoints(wgPort)
+	for _, e := range wg.LANEndpoints(wgPort, flagIface) {
+		if !slices.Contains(out, e) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// stunServer is the server asked for this host's public address.
+// Tests point it at an address that needs no name lookup.
+var stunServer = stun.DefaultServer
+
+func discoverPublicEndpoints(wgPort uint16) []string {
 	local := fmt.Sprintf("0.0.0.0:%d", wgPort)
-	addr, err := stun.DiscoverFrom(local, stun.DefaultServer, 2*time.Second)
+	addr, err := stun.DiscoverFrom(local, stunServer, 2*time.Second)
 	if err != nil {
 		if errors.Is(err, syscall.EADDRINUSE) {
 			return stunEndpoints.observe(nil, err)
 		}
 		slog.Warn("stun discovery failed; tunnel will rely on peer-initiated handshake",
-			"server", stun.DefaultServer, "wg_port", wgPort, "err", err)
+			"server", stunServer, "wg_port", wgPort, "err", err)
 		return stunEndpoints.observe(nil, err)
 	}
 	slog.Info("stun discovered endpoint", "endpoint", addr.String(), "wg_port", wgPort)

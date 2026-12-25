@@ -13,7 +13,7 @@ import (
 
 // Monitors lists the screens of the X desktop, in the server's order.
 func (b *x11) Monitors() ([]Monitor, error) {
-	if err := randr.Init(b.conn); err != nil {
+	if err := initExt(b.conn, "RANDR", randr.Init); err != nil {
 		return nil, err
 	}
 	// The server answers GetMonitors only to a client that has said

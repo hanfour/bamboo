@@ -7,6 +7,7 @@ package screen
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -406,5 +407,60 @@ func TestX11ListsItsMonitor(t *testing.T) {
 	}
 	if _, err := OneMonitor(b, "2"); err == nil || !strings.Contains(err.Error(), "1 ("+list[0].Name+")") {
 		t.Fatalf("a missing monitor gave %v", err)
+	}
+}
+
+func TestX11HostEndsWhenTheServerExits(t *testing.T) {
+	bin, err := exec.LookPath("Xvfb")
+	if err != nil {
+		t.Skip("Xvfb is not installed")
+	}
+	// Started here, not with startXvfb: this test stops the server.
+	var display string
+	var srv *exec.Cmd
+	for n := 140; n < 160 && display == ""; n++ {
+		if _, err := os.Stat(fmt.Sprintf("/tmp/.X11-unix/X%d", n)); err == nil {
+			continue
+		}
+		srv = exec.Command(bin, fmt.Sprintf(":%d", n), "-screen", "0", "320x240x24", "-nolisten", "tcp", "-ac")
+		if err := srv.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_ = srv.Process.Kill()
+			_ = srv.Wait()
+			_ = os.Remove(fmt.Sprintf("/tmp/.X11-unix/X%d", n))
+			_ = os.Remove(fmt.Sprintf("/tmp/.X%d-lock", n))
+		})
+		for i := 0; i < 100 && display == ""; i++ {
+			if _, err := os.Stat(fmt.Sprintf("/tmp/.X11-unix/X%d", n)); err == nil {
+				display = fmt.Sprintf(":%d", n)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	if display == "" {
+		t.Fatal("no X server could be started")
+	}
+	b, err := OpenDisplay(display, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = b.Close() }()
+	h := NewHost(b, HostConfig{})
+	done := make(chan error, 1)
+	go func() { done <- h.Run(context.Background()) }()
+	time.Sleep(200 * time.Millisecond)
+
+	// Nobody is watching, so nothing is being captured; the host
+	// must still notice.
+	_ = srv.Process.Kill()
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrDisplayGone) {
+			t.Fatalf("Run ended with %v, want ErrDisplayGone", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the host kept running after the X server exited")
 	}
 }

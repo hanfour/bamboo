@@ -223,13 +223,13 @@ func (b *x11) init(display string) error {
 			display, scr.RootDepth, bpp)
 	}
 
-	if xfixes.Init(b.conn) == nil {
+	if initExt(b.conn, "XFIXES", xfixes.Init) == nil {
 		if _, err := xfixes.QueryVersion(b.conn, 5, 0).Reply(); err == nil {
 			b.hasFixes = true
 			xfixes.SelectCursorInput(b.conn, b.root, xfixes.CursorNotifyMaskDisplayCursor)
 		}
 	}
-	if b.hasFixes && damage.Init(b.conn) == nil {
+	if b.hasFixes && initExt(b.conn, "DAMAGE", damage.Init) == nil {
 		if _, err := damage.QueryVersion(b.conn, 1, 1).Reply(); err == nil {
 			dmg, err1 := damage.NewDamageId(b.conn)
 			region, err2 := xfixes.NewRegionId(b.conn)
@@ -240,15 +240,15 @@ func (b *x11) init(display string) error {
 			}
 		}
 	}
-	if xtest.Init(b.conn) == nil {
+	if initExt(b.conn, "XTEST", xtest.Init) == nil {
 		b.hasTest = true
 	}
-	if randr.Init(b.conn) == nil {
+	if initExt(b.conn, "RANDR", randr.Init) == nil {
 		randr.SelectInput(b.conn, b.root, randr.NotifyMaskScreenChange)
 	}
 	xproto.ChangeWindowAttributes(b.conn, b.root, xproto.CwEventMask, []uint32{xproto.EventMaskStructureNotify})
 
-	if shm.Init(b.conn) == nil {
+	if initExt(b.conn, "MIT-SHM", shm.Init) == nil {
 		if _, err := shm.QueryVersion(b.conn).Reply(); err == nil {
 			b.useSHM = true
 		}
@@ -895,3 +895,6 @@ func sessionEnv(display string) (xauthority string, wayland bool) {
 	}
 	return xauthority, wayland
 }
+
+// Gone is closed when the connection to the X server is lost.
+func (b *x11) Gone() <-chan struct{} { return b.closed }

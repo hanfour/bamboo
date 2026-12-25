@@ -64,7 +64,12 @@ func TestDiscoverEndpointsReusesEndpointWhenListenPortIsHeld(t *testing.T) {
 	}
 	defer func() { _ = conn.Close() }()
 
-	got := discoverEndpoints(port)
+	// A literal address: the test must not depend on a name lookup.
+	old := stunServer
+	stunServer = "192.0.2.1:3478"
+	t.Cleanup(func() { stunServer = old })
+
+	got := discoverPublicEndpoints(port)
 	if len(got) != 1 || got[0] != "203.0.113.9:9" {
 		t.Fatalf("discover while held = %v", got)
 	}

@@ -135,3 +135,11 @@ func (m *oneMonitor) Owner() (uid, gid int, ok bool) {
 	}
 	return 0, 0, false
 }
+
+// Gone passes on the end of the display when the display reports it.
+func (m *oneMonitor) Gone() <-chan struct{} {
+	if l, is := m.Backend.(Lifetime); is {
+		return l.Gone()
+	}
+	return nil
+}

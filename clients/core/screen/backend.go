@@ -78,3 +78,15 @@ var ErrRetry = errors.New("screen: capture not available right now")
 type SessionOwner interface {
 	Owner() (uid, gid int, ok bool)
 }
+
+// Lifetime is implemented by a Backend that learns when its display
+// goes away: the session ends, the server exits. The host stops then,
+// also while nobody is watching, so the caller can look for a display
+// again and stop saying that a screen is shared.
+type Lifetime interface {
+	// Gone is closed when the display can no longer be used.
+	Gone() <-chan struct{}
+}
+
+// ErrDisplayGone is returned by Host.Run when the display went away.
+var ErrDisplayGone = errors.New("screen: the display went away")
