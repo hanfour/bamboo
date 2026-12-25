@@ -155,7 +155,7 @@ function StatusBadge({
  const dot: Record<Status, string> = {
  revoked: 'border border-zinc-400 bg-transparent ',
  expired: 'bg-zinc-300 ',
- used: 'bg-ink-9000 ',
+ used: 'bg-zinc-500',
  reusable: 'bg-bamboo-500',
  pending: 'border border-bamboo-500 bg-transparent',
  };

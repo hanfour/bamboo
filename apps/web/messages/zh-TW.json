@@ -143,7 +143,8 @@
       "linuxCommand": "Linux 伺服器：整段貼上執行",
       "linuxHint": "會安裝用戶端、驗證校驗碼、註冊這台機器並啟動 systemd 服務，需要 root。",
       "agentPrompt": "或把這段貼給該機器上的程式碼 agent",
-      "agentHint": "適用 Claude Code、Codex、Grok 等。金鑰就在文字裡，只貼給你信任、且在那台機器上執行的 agent。"
+      "agentHint": "適用 Claude Code、Codex、Grok 等。金鑰就在文字裡，只貼給你信任、且在那台機器上執行的 agent。",
+      "requestFailed": "請求沒有送達伺服器。請檢查連線後再試一次。"
     },
     "pending": {
       "title": "{count, plural, other {# 個待審核裝置}}",
@@ -409,9 +410,12 @@
       "validateOk": "解析成功：{rules} 條規則",
       "working": "儲存中…",
       "errorPrefix": "失敗：",
-      "staleRevision": "另一位管理員剛剛更新了政策。請取消後重新載入頁面再合併你的修改。",
+      "staleRevision": "你開始編輯之後，政策已經被更新過。現在儲存會把那次更新蓋掉。",
       "savedRevision": "已儲存為版本 {revision}",
-      "placeholder": "在此編輯 HCL 政策..."
+      "placeholder": "在此編輯 HCL 政策...",
+      "staleDiscard": "捨棄我的修改",
+      "staleKeep": "保留我的內容，覆蓋新的政策",
+      "replaceDraft": "要用這個範例取代你已經寫的內容嗎？"
     },
     "preview": {
       "descDraft": "在目前編輯中的草稿上模擬，顯示節點之間是否可互相連線。",
@@ -498,7 +502,8 @@
       "emailNotConfigured": "SMTP 尚未設定，未自動寄信。請手動複製 token 分享給對方。",
       "copy": "複製",
       "copied": "已複製",
-      "done": "完成"
+      "done": "完成",
+      "requestFailed": "請求沒有送達伺服器。請檢查連線後再試一次。"
     },
     "invitations": {
       "title": "邀請",
@@ -828,7 +833,10 @@
   "common": {
     "ago": "{value} 前",
     "never": "從未",
-    "loading": "載入中…"
+    "loading": "載入中…",
+    "errorTitle": "這個頁面無法顯示",
+    "errorText": "載入或儲存時發生問題。其他內容沒有被更動，請再試一次。",
+    "retry": "再試一次"
   },
   "fetchError": {
     "unauthorized": {

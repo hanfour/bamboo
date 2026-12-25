@@ -159,7 +159,7 @@ function StatusBadge({ status }: { status: Status }) {
  // expired → zinc-300 solid (faded / lapsed)
  const dot: Record<Status, string> = {
  pending: 'border border-bamboo-500 bg-transparent',
- accepted: 'bg-ink-9000 ',
+ accepted: 'bg-zinc-500',
  revoked: 'border border-zinc-400 bg-transparent ',
  expired: 'bg-zinc-300 ',
  };

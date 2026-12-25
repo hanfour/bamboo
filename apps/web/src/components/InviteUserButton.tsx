@@ -2,11 +2,12 @@
 
 'use client';
 
-import { useRef, useState, useTransition } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 
 import { inviteUserAction } from '@/lib/actions';
 import { useDialogA11y } from '@/hooks/useDialogA11y';
+import { useSecretDialog } from '@/hooks/useSecretDialog';
 
 // InviteUserButton wraps the /users header's"Invite user" button
 // with a modal that posts to /api/v1/invitations and shows the
@@ -20,46 +21,40 @@ import { useDialogA11y } from '@/hooks/useDialogA11y';
 // that warning + drop in a real share affordance.
 export function InviteUserButton() {
  const t = useTranslations('users.newInvite');
- const [open, setOpen] = useState(false);
- const [email, setEmail] = useState('');
- const [isAdmin, setIsAdmin] = useState(false);
- const [pending, startTransition] = useTransition();
- const [error, setError] = useState<{ msg: string; duplicate: boolean } | null>(null);
- const [result, setResult] = useState<{
+ // closed → form → submitting → revealed; see lib/secretDialog.
+ const dlg = useSecretDialog<{
  id: string;
  email: string;
  token: string;
  expiresAt: string;
  emailSent: boolean;
- } | null>(null);
+ }>(t('requestFailed'));
+ const [email, setEmail] = useState('');
+ const [isAdmin, setIsAdmin] = useState(false);
+ // Whether the last refusal was "already invited", which the form
+ // words differently.
+ const [duplicate, setDuplicate] = useState(false);
+ const state = dlg.state;
 
- function close() {
- setOpen(false);
- // Defer reset so the modal can fade out before content swaps.
- // Same idiom as NewPeerButton.
- setTimeout(() => {
+ function open() {
  setEmail('');
  setIsAdmin(false);
- setError(null);
- setResult(null);
- }, 200);
+ setDuplicate(false);
+ dlg.open();
  }
 
  function submit() {
- setError(null);
- startTransition(async () => {
+ setDuplicate(false);
+ void dlg.submit(async () => {
  const res = await inviteUserAction({ email, isAdmin });
  if (res.ok) {
- setResult({
- id: res.id,
- email: res.email,
- token: res.token,
- expiresAt: res.expiresAt,
- emailSent: res.emailSent,
- });
- } else {
- setError({ msg: res.error, duplicate: Boolean(res.duplicate) });
+ return {
+ ok: true,
+ result: { id: res.id, email: res.email, token: res.token, expiresAt: res.expiresAt, emailSent: res.emailSent },
+ };
  }
+ setDuplicate(Boolean(res.duplicate));
+ return { ok: false, error: res.error };
  });
  }
 
@@ -67,31 +62,31 @@ export function InviteUserButton() {
  <>
  <button
  type="button"
- onClick={() => setOpen(true)}
+ onClick={open}
  className="rounded-full bg-bamboo-50 px-4 py-1.5 text-[13px] font-medium text-ink-950 transition-colors hover:bg-bamboo-100"
  >
  {t('button')}
  </button>
- {open && (
- <Modal onClose={close} title={result ? t('resultTitle') : t('formTitle')}>
- {result ? (
+ {state.kind !== 'closed' && (
+ <Modal onClose={dlg.dismiss} title={state.kind === 'revealed' ? t('resultTitle') : t('formTitle')}>
+ {state.kind === 'revealed' ? (
  <ResultView
- email={result.email}
- token={result.token}
- expiresAt={result.expiresAt}
- emailSent={result.emailSent}
- onDone={close}
+ email={state.result.email}
+ token={state.result.token}
+ expiresAt={state.result.expiresAt}
+ emailSent={state.result.emailSent}
+ onDone={dlg.close}
  />
  ) : (
  <FormView
  email={email}
  isAdmin={isAdmin}
- pending={pending}
- error={error}
+ pending={state.kind === 'submitting'}
+ error={state.kind === 'form' && state.error ? { msg: state.error, duplicate } : null}
  onEmailChange={setEmail}
  onIsAdminChange={setIsAdmin}
  onSubmit={submit}
- onCancel={close}
+ onCancel={dlg.close}
  />
  )}
  </Modal>

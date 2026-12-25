@@ -58,11 +58,12 @@ function UsersView({
  <h1 className="text-2xl font-medium tracking-tight text-bamboo-50">{t('title')}</h1>
  <p className="max-w-2xl text-[13px] text-bamboo-200/60">{t('subtitle')}</p>
  </div>
- {hasInvitations && (
+ {/* One button in one place: an invitation's token is shown once,
+ in this button's dialog, and the list below changing shape
+ must not take the dialog away with it. */}
  <div className="shrink-0">
  <InviteUserButton />
  </div>
- )}
  </header>
 
  <section className="space-y-3">
@@ -84,9 +85,6 @@ function UsersView({
  </span>
  <h3 className="mt-5 text-[15px] font-medium text-bamboo-50">{t('inviteCard.title')}</h3>
  <p className="mt-2 max-w-md text-[13px] leading-5 text-bamboo-200/60">{t('inviteCard.desc')}</p>
- <div className="mt-6">
- <InviteUserButton />
- </div>
  </div>
  )}
  </section>

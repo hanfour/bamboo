@@ -1320,11 +1320,10 @@ function Field({
 }
 
 function StatusBadge({ status, label }: { status: Peer['status']; label: string }) {
- // Same dot+label pattern as PeerTable — keep both surfaces visually
- // identical. bamboo-500 solid dot for online (alive), zinc-400 solid
- // for offline, hollow zinc dot for disabled.
+ // Same dot+label pattern as PeerTable, and the same colours: green
+ // for online, a soft dot for offline, a hollow one for disabled.
  const dot = {
- online: 'bg-bamboo-500',
+ online: 'bg-emerald-400',
  offline: 'bg-bamboo-200/30',
  disabled: 'border border-bamboo-200/40 bg-transparent',
  }[status];

@@ -2,13 +2,14 @@
 
 'use client';
 
-import { useRef, useState, useTransition } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { QRCodeSVG } from 'qrcode.react';
 import { mintPreAuthKeyAction } from '@/lib/actions';
 import { parseTagList } from '@/lib/tags';
 import { agentPrompt, installCommand } from '@/lib/install';
 import { useDialogA11y } from '@/hooks/useDialogA11y';
+import { useSecretDialog } from '@/hooks/useSecretDialog';
 
 // NewPeerButton wraps the /peers header's"新增節點" button with a
 // modal that mints a pre-auth key and shows the connect info once.
@@ -22,44 +23,37 @@ import { useDialogA11y } from '@/hooks/useDialogA11y';
 // to mint a new key.
 export function NewPeerButton({ tenantSlug }: { tenantSlug: string }) {
  const t = useTranslations('peers.newPeer');
- const [open, setOpen] = useState(false);
+ // closed → form → submitting → revealed; see lib/secretDialog.
+ const dlg = useSecretDialog<{ secret: string; description: string; singleUse: boolean }>(t('requestFailed'));
  const [description, setDescription] = useState('');
  const [reusable, setReusable] = useState(false);
  const [autoApprove, setAutoApprove] = useState(false);
  const [tags, setTags] = useState('');
- const [pending, startTransition] = useTransition();
- const [error, setError] = useState<string | null>(null);
- const [result, setResult] = useState<{ secret: string; description: string } | null>(null);
+ const state = dlg.state;
 
- function close() {
- setOpen(false);
- // Defer reset until the close transition has had a chance to
- // run, so users don't see the form briefly flash before the
- // modal hides.
- setTimeout(() => {
+ // The form starts empty each time the dialog is opened.
+ function open() {
  setDescription('');
  setReusable(false);
  setAutoApprove(false);
  setTags('');
- setError(null);
- setResult(null);
- }, 200);
+ dlg.open();
  }
 
  function submit() {
- setError(null);
- startTransition(async () => {
+ // What the key is goes with the key: the form may be reset before
+ // the answer is on the screen.
+ const singleUse = !reusable;
+ void dlg.submit(async () => {
  const res = await mintPreAuthKeyAction({
  description,
  reusable,
  autoApprove,
  tags: parseTagList(tags),
  });
- if (res.ok) {
- setResult({ secret: res.secret, description: res.description });
- } else {
- setError(res.error);
- }
+ return res.ok
+ ? { ok: true, result: { secret: res.secret, description: res.description, singleUse } }
+ : { ok: false, error: res.error };
  });
  }
 
@@ -67,20 +61,20 @@ export function NewPeerButton({ tenantSlug }: { tenantSlug: string }) {
  <>
  <button
  type="button"
- onClick={() => setOpen(true)}
+ onClick={open}
  className="rounded-full bg-bamboo-50 px-4 py-1.5 text-[13px] font-medium text-ink-950 transition-colors hover:bg-bamboo-100"
  >
  {t('button')}
  </button>
- {open && (
- <Modal onClose={close} title={result ? t('resultTitle') : t('formTitle')}>
- {result ? (
+ {state.kind !== 'closed' && (
+ <Modal onClose={dlg.dismiss} title={state.kind === 'revealed' ? t('resultTitle') : t('formTitle')}>
+ {state.kind === 'revealed' ? (
  <ResultView
  tenantSlug={tenantSlug}
- singleUse={!reusable}
- secret={result.secret}
- description={result.description}
- onDone={close}
+ singleUse={state.result.singleUse}
+ secret={state.result.secret}
+ description={state.result.description}
+ onDone={dlg.close}
  />
  ) : (
  <FormView
@@ -88,14 +82,14 @@ export function NewPeerButton({ tenantSlug }: { tenantSlug: string }) {
  reusable={reusable}
  autoApprove={autoApprove}
  tags={tags}
- pending={pending}
- error={error}
+ pending={state.kind === 'submitting'}
+ error={state.kind === 'form' ? state.error : null}
  onDescriptionChange={setDescription}
  onTagsChange={setTags}
  onReusableChange={setReusable}
  onAutoApproveChange={setAutoApprove}
  onSubmit={submit}
- onCancel={close}
+ onCancel={dlg.close}
  />
  )}
  </Modal>

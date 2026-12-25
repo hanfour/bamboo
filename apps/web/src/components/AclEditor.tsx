@@ -3,6 +3,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import {
   rollbackPolicyAction,
@@ -11,6 +12,7 @@ import {
   validatePolicyAction,
 } from '@/lib/actions';
 import { lineDiff, type DiffRow } from '@/lib/lineDiff';
+import { isDirty, isStale, rebase, startDraft, type AclDraft } from '@/lib/aclDraft';
 import type { PolicyHistoryRow, PolicySimulation } from '@/lib/types';
 
 // AclEditor is the issue-#134 tabbed editor for the tenant ACL.
@@ -45,8 +47,10 @@ export function AclEditor({
   revisions: PolicyHistoryRow[];
 }) {
   const [tab, setTab] = useState<Tab>('source');
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(hclSource);
+  // The draft carries the revision it was started from; see aclDraft.
+  const tEdit = useTranslations('acl.editor');
+  const [draft, setDraft] = useState<AclDraft>(null);
+  const editing = draft !== null;
 
   return (
     <section className="space-y-4">
@@ -60,14 +64,12 @@ export function AclEditor({
         <SourceTab
           hclSource={hclSource}
           revision={revision}
-          editing={editing}
-          setEditing={setEditing}
           draft={draft}
           setDraft={setDraft}
         />
       )}
       {tab === 'preview' && (
-        <PreviewTab hclSource={editing ? draft : hclSource} editing={editing} />
+        <PreviewTab hclSource={draft ? draft.text : hclSource} editing={editing} />
       )}
       {tab === 'versions' && (
         <VersionsTab
@@ -79,8 +81,10 @@ export function AclEditor({
       {tab === 'examples' && (
         <ExamplesTab
           onLoad={(code) => {
-            setDraft(code);
-            setEditing(true);
+            // An example replaces what is being written; ask first
+            // when that would lose work.
+            if (isDirty(draft, hclSource) && draft?.text !== code && !window.confirm(tEdit('replaceDraft'))) return;
+            setDraft(startDraft(code, revision));
             setTab('source');
           }}
         />
@@ -142,19 +146,16 @@ function TabBar({
 function SourceTab({
   hclSource,
   revision,
-  editing,
-  setEditing,
   draft,
   setDraft,
 }: {
   hclSource: string;
   revision: number;
-  editing: boolean;
-  setEditing: (e: boolean) => void;
-  draft: string;
-  setDraft: (s: string) => void;
+  draft: AclDraft;
+  setDraft: (d: AclDraft) => void;
 }) {
   const tEdit = useTranslations('acl.editor');
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<{ msg: string; stale: boolean } | null>(null);
   const [validation, setValidation] = useState<{ ok: boolean; rules?: number; error?: string } | null>(null);
@@ -163,38 +164,51 @@ function SourceTab({
     setError(null);
     setValidation(null);
     startTransition(async () => {
-      const r = await validatePolicyAction(draft);
+      if (!draft) return;
+      const r = await validatePolicyAction(draft.text);
       setValidation(r.ok ? { ok: true, rules: r.rules } : { ok: false, error: r.error });
     });
   }
 
   function save() {
+    if (!draft) return;
     setError(null);
+    setValidation(null);
     startTransition(async () => {
-      const res = await setPolicyAction({ hclSource: draft, expectedRevision: revision });
+      // The revision the draft was started from, not the page's
+      // current one: the controller refuses the save when the policy
+      // changed in between.
+      const res = await setPolicyAction({ hclSource: draft.text, expectedRevision: draft.base });
       if (res.ok) {
-        setEditing(false);
-        setValidation(null);
+        setDraft(null);
       } else {
         setError({ msg: res.error, stale: Boolean(res.staleRevision) });
+        // Fetch the policy that won, so it can be compared and the
+        // draft moved onto it by decision.
+        if (res.staleRevision) router.refresh();
       }
     });
   }
 
   function cancel() {
-    setEditing(false);
-    setDraft(hclSource);
+    setDraft(null);
     setError(null);
     setValidation(null);
   }
 
-  if (!editing) {
+  const stale = isStale(draft, revision) || Boolean(error?.stale);
+
+  if (!draft) {
     return (
       <div className="space-y-2">
         <div className="flex items-center justify-end">
           <button
             type="button"
-            onClick={() => setEditing(true)}
+            onClick={() => {
+              setError(null);
+              setValidation(null);
+              setDraft(startDraft(hclSource, revision));
+            }}
             className="rounded-full bg-[#777]/20 px-4 py-1.5 text-[13px] font-medium text-bamboo-100 transition-colors hover:bg-[#777]/30 hover:text-bamboo-50"
           >
             {tEdit('edit')}
@@ -229,15 +243,19 @@ function SourceTab({
         <button
           type="button"
           onClick={save}
-          disabled={pending || draft === hclSource}
+          disabled={pending || stale || !isDirty(draft, hclSource)}
           className="rounded-full bg-bamboo-50 px-4 py-1.5 text-[13px] font-medium text-ink-950 transition-colors hover:bg-bamboo-100 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {pending ? tEdit('working') : tEdit('save')}
         </button>
       </div>
       <textarea
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
+        value={draft.text}
+        onChange={(e) => {
+          // A verdict is about the text it was given.
+          setValidation(null);
+          setDraft({ text: e.target.value, base: draft.base });
+        }}
         spellCheck={false}
         disabled={pending}
         placeholder={tEdit('placeholder')}
@@ -254,15 +272,35 @@ function SourceTab({
           <code className="font-mono text-xs">{validation.error}</code>
         </div>
       )}
-      {error && (
-        <div className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-red-400">
-          {error.stale ? (
-            tEdit('staleRevision')
-          ) : (
-            <>
-              {tEdit('errorPrefix')} <code className="font-mono text-xs">{error.msg}</code>
-            </>
-          )}
+      {stale && (
+        <div role="alert" className="space-y-2 rounded-md border border-amber-700/50 px-3 py-2 text-sm text-amber-300">
+          <p>{tEdit('staleRevision')}</p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={cancel}
+              disabled={pending}
+              className="rounded-full bg-[#777]/20 px-3 py-1 text-[13px] text-bamboo-100 hover:bg-[#777]/30 disabled:opacity-50"
+            >
+              {tEdit('staleDiscard')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setDraft(rebase(draft, revision));
+              }}
+              disabled={pending || isStale(draft, revision) === false}
+              className="rounded-full bg-[#777]/20 px-3 py-1 text-[13px] text-bamboo-100 hover:bg-[#777]/30 disabled:opacity-50"
+            >
+              {tEdit('staleKeep')}
+            </button>
+          </div>
+        </div>
+      )}
+      {error && !error.stale && (
+        <div role="alert" className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-red-400">
+          {tEdit('errorPrefix')} <code className="font-mono text-xs">{error.msg}</code>
         </div>
       )}
     </div>
