@@ -215,21 +215,26 @@ func RunWatchPeers(
 			backoff = nextBackoff(backoff)
 			continue
 		}
-		backoff = initialBackoff
+		// Opening a stream proves nothing: a controller that refuses
+		// this device (deleted, signed out) says so at the first Recv.
+		// The wait starts over only once the stream has delivered
+		// something, and every reconnect waits — otherwise a refused
+		// device asked again as fast as the round trip allowed.
 
 		for {
 			event, err := stream.Recv()
 			if errors.Is(err, io.EOF) {
-				slog.Info("watch stream closed by server; reconnecting")
+				slog.Info("watch stream closed by server; reconnecting", "backoff", backoff)
 				break
 			}
 			if err != nil {
 				if ctx.Err() != nil {
 					return
 				}
-				slog.Warn("watch stream broken; reconnecting", "err", err)
+				slog.Warn("watch stream broken; reconnecting", "err", err, "backoff", backoff)
 				break
 			}
+			backoff = initialBackoff
 			if rc := event.GetRelaysChanged(); rc != nil {
 				// §4 P2 multi-relay stage 4b. Controller broadcasts
 				// the fresh eligible list whenever the set changes
@@ -282,6 +287,10 @@ func RunWatchPeers(
 				slog.Warn("apply updated cache to device", "err", err)
 			}
 		}
+		if !sleepCtx(ctx, backoff) {
+			return
+		}
+		backoff = nextBackoff(backoff)
 	}
 }
 

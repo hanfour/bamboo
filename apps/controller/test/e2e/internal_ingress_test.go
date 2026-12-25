@@ -291,6 +291,19 @@ func TestInternalIngress_TokenRejectedWhenPeerIneligible(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect("peer re-approved", http.StatusOK)
+	// An admin's disable is a kill switch: the token must stop, and a
+	// new one must not be issued, until the peer is enabled again.
+	if _, err := f.admin.Exec(ctx, `UPDATE peers SET status = 'disabled' WHERE id = $1`, vps.id); err != nil {
+		t.Fatal(err)
+	}
+	expect("peer disabled", http.StatusUnauthorized)
+	if res := ingressCall(t, http.MethodPost, f.httpURL+"/api/v1/ingress/token", "", f.tenantSlug, map[string]any{"peer_id": vps.id}); res.status != http.StatusBadRequest {
+		t.Errorf("issuing a token for a disabled peer: %d, want 400", res.status)
+	}
+	if _, err := f.admin.Exec(ctx, `UPDATE peers SET status = 'offline' WHERE id = $1`, vps.id); err != nil {
+		t.Fatal(err)
+	}
+	expect("peer enabled again", http.StatusOK)
 	if _, err := f.admin.Exec(ctx, `DELETE FROM peers WHERE id = $1`, vps.id); err != nil {
 		t.Fatal(err)
 	}

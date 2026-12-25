@@ -164,7 +164,8 @@ func checkIngressTokenCurrent(ctx context.Context, q db.Querier, claims *auth.In
 	if err != nil {
 		return err
 	}
-	if !ok || peer.ApprovalStatus != "approved" || !slices.Contains(peer.Tags, policy.IngressTag) {
+	// Disabling the peer stops its token, like un-approving it does.
+	if !ok || !peer.InMesh() || !slices.Contains(peer.Tags, policy.IngressTag) {
 		return errIngressTokenRevoked
 	}
 	return nil

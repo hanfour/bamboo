@@ -1503,3 +1503,61 @@ func readSSEEvent(r io.Reader, name string, d time.Duration) (string, error) {
 		return "", context.DeadlineExceeded
 	}
 }
+
+// Deleting a peer tells the devices that are connected, as disabling
+// one does. It used to say nothing, so the others kept the deleted
+// device's key until something unrelated made them refresh.
+func TestRESTDeletePeer_EmitsPeerRemoved(t *testing.T) {
+	f := startFixture(t)
+
+	register := func(hostname string) string {
+		t.Helper()
+		res := postJSON(t, f.httpURL+"/api/v1/peers/register", map[string]any{
+			"hostname":           hostname,
+			"wireguardPublicKey": randomPubKey(t),
+			"tenantSlug":         f.tenantSlug,
+		})
+		if res.status != http.StatusOK {
+			t.Fatalf("%s register: %d %s", hostname, res.status, res.body)
+		}
+		var out struct {
+			Self struct{ ID string } `json:"self"`
+		}
+		_ = json.Unmarshal(res.body, &out)
+		return out.Self.ID
+	}
+	watcherID := register("watcher")
+	targetID := register("target")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		f.httpURL+"/api/v1/peers/watch?peerId="+watcherID, nil)
+	if err != nil {
+		t.Fatalf("build watch request: %v", err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("watch: %v", err)
+	}
+	defer resp.Body.Close()
+
+	go func() {
+		del, err := http.NewRequest(http.MethodDelete, f.httpURL+"/api/v1/peers/"+targetID, nil)
+		if err != nil {
+			return
+		}
+		del.Header.Set("X-Tenant-Slug", f.tenantSlug)
+		if r, err := http.DefaultClient.Do(del); err == nil {
+			r.Body.Close()
+		}
+	}()
+
+	got, err := readSSEEvent(resp.Body, "peer_removed", 3*time.Second)
+	if err != nil {
+		t.Fatalf("waiting for peer_removed: %v", err)
+	}
+	if !strings.Contains(got, targetID) {
+		t.Errorf("peer_removed didn't carry the deleted peer's id; got %q", got)
+	}
+}

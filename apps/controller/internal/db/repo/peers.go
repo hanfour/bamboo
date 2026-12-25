@@ -37,6 +37,32 @@ func NewPeers(pool db.Querier) *Peers {
 	return &Peers{pool: pool}
 }
 
+// A peer has two states side by side, each a column with a CHECK
+// constraint. They are spelled here once; the strings stay what is
+// stored and what goes over the wire.
+//
+//	approval:  pending → approved | rejected
+//	status:    online ↔ offline, or disabled by an admin (it stays
+//	           disabled whatever the device reports)
+const (
+	ApprovalPending  = "pending"
+	ApprovalApproved = "approved"
+	ApprovalRejected = "rejected"
+
+	StatusOnline   = "online"
+	StatusOffline  = "offline"
+	StatusDisabled = "disabled"
+)
+
+// InMesh reports whether the peer takes part in the mesh: an admin
+// approved it and has not disabled it. Whether it is online does not
+// come into it. This is the one question — "may this device act as a
+// member?" — that was asked in several places with the two columns
+// compared by hand, and not always both of them.
+func (p *Peer) InMesh() bool {
+	return p != nil && p.ApprovalStatus == ApprovalApproved && p.Status != StatusDisabled
+}
+
 // Peer is the domain model.
 type Peer struct {
 	ID       uuid.UUID

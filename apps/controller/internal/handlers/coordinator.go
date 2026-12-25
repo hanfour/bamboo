@@ -256,6 +256,18 @@ func (h *CoordinatorHandler) PublishPeerUpdatedIfVisible(ctx context.Context, te
 	})
 }
 
+// PublishPeerRemoved tells a tenant's connected devices that a peer is
+// no longer part of the mesh, so they drop its key now instead of at
+// their next full refresh. Disabling a peer says so through
+// SetPeerStatus; deleting one goes through here.
+func (h *CoordinatorHandler) PublishPeerRemoved(ctx context.Context, tenantID, peerID uuid.UUID) {
+	h.publishPeerEvent(ctx, tenantID, &bamboov1.WatchPeersEvent{
+		Event: &bamboov1.WatchPeersEvent_PeerRemoved{
+			PeerRemoved: &bamboov1.PeerRemoved{PeerId: peerID.String()},
+		},
+	})
+}
+
 // publishPeerEvent is the single publisher for peer membership events.
 // PeerAdded and PeerUpdated carry no AllowedIps (the bus is tenant-wide
 // and AllowedIps differ per recipient), and a client enforcing ACLs

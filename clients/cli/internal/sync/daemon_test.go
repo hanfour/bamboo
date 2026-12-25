@@ -38,6 +38,9 @@ type fakeClient struct {
 	openErr     error
 	currentEvts chan *bamboov1.WatchPeersEvent
 	currentErrs chan error
+	// refuse makes every stream fail at its first Recv, as a controller
+	// that rejects the device does.
+	refuse error
 }
 
 func (c *fakeClient) WatchPeers(_ context.Context, _ *bamboov1.WatchPeersRequest) (sync.WatchStream, error) {
@@ -49,6 +52,9 @@ func (c *fakeClient) WatchPeers(_ context.Context, _ *bamboov1.WatchPeersRequest
 	}
 	c.currentEvts = make(chan *bamboov1.WatchPeersEvent, 8)
 	c.currentErrs = make(chan error, 1)
+	if c.refuse != nil {
+		c.currentErrs <- c.refuse
+	}
 	return &fakeStream{events: c.currentEvts, errs: c.currentErrs}, nil
 }
 
@@ -274,8 +280,8 @@ func TestRunWatchPeers_ReconnectsAfterStreamError(t *testing.T) {
 	// Break the stream.
 	errs <- errors.New("boom")
 
-	// Expect a reconnect.
-	deadline = time.Now().Add(2 * time.Second)
+	// Expect a reconnect, after the first wait of one second.
+	deadline = time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		if opens, _, _ := cli.snapshot(); opens >= 2 {
 			break
@@ -284,6 +290,25 @@ func TestRunWatchPeers_ReconnectsAfterStreamError(t *testing.T) {
 	}
 	if opens, _, _ := cli.snapshot(); opens < 2 {
 		t.Errorf("expected reconnect (open count >= 2), got %d", opens)
+	}
+}
+
+// A controller that refuses the device answers at the first Recv, not
+// at open. The loop used to treat an opened stream as success and ask
+// again at once, as fast as the round trip allowed.
+func TestRunWatchPeers_WaitsBeforeAskingARefusingControllerAgain(t *testing.T) {
+	priv, _ := wg.GeneratePrivateKey()
+	self := peer("self", "100.64.0.1")
+	cache := sync.New(self, nil)
+	cli := &fakeClient{refuse: errors.New("permission denied")}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go sync.RunWatchPeers(ctx, cli, &fakeApplier{}, priv, cache, self.GetId(), nil, nil, nil)
+
+	time.Sleep(400 * time.Millisecond)
+	if opens, _, _ := cli.snapshot(); opens != 1 {
+		t.Fatalf("opened the stream %d times in 400ms; want 1, then a wait", opens)
 	}
 }
 

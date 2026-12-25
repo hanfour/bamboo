@@ -1725,6 +1725,10 @@ func (h *HTTPServer) apiPeerDelete(w http.ResponseWriter, r *http.Request, authn
 		return
 	}
 	h.emitAuditHook(r.Context(), auditEv, auditOK)
+	// A deleted peer leaves the mesh as a disabled one does: the other
+	// devices are told now. Without this they kept its key and allowed
+	// addresses until something unrelated made them refresh.
+	h.coord.PublishPeerRemoved(r.Context(), tenant.ID, id)
 	if affectsIngress && !h.bumpIngressPolicy(r.Context(), w, tenant.ID) {
 		return
 	}
