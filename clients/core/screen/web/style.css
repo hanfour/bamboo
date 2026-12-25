@@ -169,6 +169,15 @@ h1 span {
   color: var(--faint);
 }
 
+.device .thumb.live {
+  background-size: cover;
+  background-position: center top;
+}
+
+.device .thumb.live svg {
+  display: none;
+}
+
 .device .thumb svg {
   width: 34px;
   height: 34px;

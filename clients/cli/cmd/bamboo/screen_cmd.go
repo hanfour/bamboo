@@ -403,25 +403,9 @@ func runScreenCapture(cmd *cobra.Command, args []string) error {
 	if err := c.SetEncodings(-1, rfb.EncTight, rfb.EncZRLE, rfb.EncRaw); err != nil {
 		return err
 	}
-	if err := c.Request(false); err != nil {
+	img, err := c.Capture()
+	if err != nil {
 		return err
-	}
-	img := c.Image()
-	want := img.Bounds().Dx() * img.Bounds().Dy()
-	for got := 0; got < want; {
-		info, err := c.ReadUpdate()
-		if err != nil {
-			return err
-		}
-		if info.Resized {
-			img = c.Image()
-			want, got = img.Bounds().Dx()*img.Bounds().Dy(), 0
-			if err := c.Request(false); err != nil {
-				return err
-			}
-			continue
-		}
-		got += info.Area
 	}
 	out := cmd.OutOrStdout()
 	if flagScreenOut != "-" {
@@ -432,11 +416,11 @@ func runScreenCapture(cmd *cobra.Command, args []string) error {
 		defer func() { _ = f.Close() }()
 		out = f
 	}
-	if err := png.Encode(out, c.Image()); err != nil {
+	if err := png.Encode(out, img); err != nil {
 		return err
 	}
 	if flagScreenOut != "-" {
-		b := c.Image().Bounds()
+		b := img.Bounds()
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "wrote %s (%d×%d)\n", flagScreenOut, b.Dx(), b.Dy())
 	}
 	return nil

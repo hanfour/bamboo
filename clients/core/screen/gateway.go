@@ -3,11 +3,14 @@
 package screen
 
 import (
+	"bytes"
 	"context"
 	"crypto/subtle"
 	"embed"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/jpeg"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -35,6 +38,9 @@ const (
 
 	probeTimeout  = 700 * time.Millisecond
 	probeCacheFor = 8 * time.Second
+	thumbCacheFor = 20 * time.Second
+	thumbTimeout  = 6 * time.Second
+	thumbWidth    = 480
 	dialTimeout   = 8 * time.Second
 	loginTimeout  = 15 * time.Second
 	// Remote screens are reached on the VNC port range only, so the
@@ -90,6 +96,14 @@ type Gateway struct {
 
 	mu     sync.Mutex
 	probes map[string]probe
+	thumbs map[string]thumb
+}
+
+// thumb is a cached small picture of a device's screen. jpeg is nil
+// when the device would not show one without a login.
+type thumb struct {
+	at   time.Time
+	jpeg []byte
 }
 
 type probe struct {
@@ -99,7 +113,7 @@ type probe struct {
 
 // NewGateway returns the HTTP handler for cfg.
 func NewGateway(cfg GatewayConfig) *Gateway {
-	g := &Gateway{cfg: cfg, log: cfg.Logger, mux: http.NewServeMux(), probes: map[string]probe{}}
+	g := &Gateway{cfg: cfg, log: cfg.Logger, mux: http.NewServeMux(), probes: map[string]probe{}, thumbs: map[string]thumb{}}
 	if g.log == nil {
 		g.log = slog.Default()
 	}
@@ -113,6 +127,7 @@ func NewGateway(cfg GatewayConfig) *Gateway {
 	g.mux.Handle("GET /", http.FileServerFS(static))
 	g.mux.HandleFunc("GET /api/info", g.info)
 	g.mux.HandleFunc("GET /api/peers", g.peers)
+	g.mux.HandleFunc("GET /api/thumb", g.thumb)
 	g.mux.HandleFunc("GET /ws", g.ws)
 	return g
 }
@@ -246,6 +261,87 @@ func (g *Gateway) probe(ctx context.Context, ip string) string {
 	g.probes[ip] = probe{at: time.Now(), kind: kind}
 	g.mu.Unlock()
 	return kind
+}
+
+// thumb serves a small picture of a peer's screen for the library.
+// Devices that ask for a login have none: the answer is 204.
+func (g *Gateway) thumb(w http.ResponseWriter, r *http.Request) {
+	target, ok := g.resolve(r.URL.Query().Get("peer"))
+	if !ok {
+		http.Error(w, "not a device on this mesh", http.StatusNotFound)
+		return
+	}
+	g.mu.Lock()
+	t, ok := g.thumbs[target.IP]
+	g.mu.Unlock()
+	if !ok || time.Since(t.at) > thumbCacheFor {
+		t = thumb{at: time.Now(), jpeg: g.takeThumb(r.Context(), target.IP)}
+		g.mu.Lock()
+		g.thumbs[target.IP] = t
+		g.mu.Unlock()
+	}
+	if t.jpeg == nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("Cache-Control", "private, no-store")
+	_, _ = w.Write(t.jpeg)
+}
+
+func (g *Gateway) takeThumb(ctx context.Context, ip string) []byte {
+	ctx, cancel := context.WithTimeout(ctx, thumbTimeout)
+	defer cancel()
+	conn, err := g.cfg.Dial(ctx, "tcp", net.JoinHostPort(ip, strconv.Itoa(RFBPort)))
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = conn.Close() }()
+	_ = conn.SetDeadline(time.Now().Add(thumbTimeout))
+	c, err := rfb.NewClient(conn, nil)
+	if err != nil {
+		return nil
+	}
+	if err := c.SetEncodings(4, rfb.EncTight, rfb.EncZRLE, rfb.EncRaw); err != nil {
+		return nil
+	}
+	img, err := c.Capture()
+	if err != nil {
+		return nil
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, shrink(img, thumbWidth), &jpeg.Options{Quality: 72}); err != nil {
+		return nil
+	}
+	return buf.Bytes()
+}
+
+// shrink scales img down to at most maxW pixels wide by averaging
+// whole blocks of pixels.
+func shrink(img *image.RGBA, maxW int) *image.RGBA {
+	b := img.Bounds()
+	f := (b.Dx() + maxW - 1) / maxW
+	if f <= 1 {
+		return img
+	}
+	w, h := b.Dx()/f, b.Dy()/f
+	out := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			var sum [3]int
+			for j := 0; j < f; j++ {
+				row := img.Pix[(y*f+j)*img.Stride+x*f*4:]
+				for i := 0; i < f; i++ {
+					sum[0] += int(row[i*4])
+					sum[1] += int(row[i*4+1])
+					sum[2] += int(row[i*4+2])
+				}
+			}
+			o := out.Pix[y*out.Stride+x*4:]
+			o[0], o[1], o[2], o[3] = byte(sum[0]/(f*f)), byte(sum[1]/(f*f)), byte(sum[2]/(f*f)), 255
+		}
+	}
+	return out
 }
 
 // login is the first message of a viewer WebSocket.

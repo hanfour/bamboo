@@ -80,6 +80,7 @@ type caps struct {
 	desktopSize bool
 	pointerPos  bool
 	extClip     bool
+	copyRect    bool
 	quality     int // 0-9, or -1 when the viewer wants no loss
 }
 
@@ -161,9 +162,26 @@ func (c *Conn) QualityLevel() int {
 	return c.caps.quality
 }
 
+// CopyRect reports whether the viewer can move pixels it already has.
+func (c *Conn) CopyRect() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.caps.copyRect
+}
+
+// Copy tells the viewer to move pixels it already shows: the area of
+// Dst's size at SrcX, SrcY moves to Dst.
+type Copy struct {
+	Dst        Rect
+	SrcX, SrcY int
+}
+
 // Update is one framebuffer update.
 type Update struct {
 	Frame Frame
+	// Copy, when set, is applied by the viewer before Dirty is
+	// drawn. Dirty must hold whatever the copy leaves wrong.
+	Copy *Copy
 	// Dirty are the tiles to send. It may be nil.
 	Dirty *TileSet
 	// Lossless sends photo tiles without JPEG.
@@ -230,6 +248,19 @@ func (c *Conn) WriteUpdate(u Update) (EncodeStats, error) {
 	if u.Pointer != nil && caps.pointerPos {
 		out = appendRectHeader(out, Rect{X: u.Pointer[0], Y: u.Pointer[1]}, encPointerPos)
 		rects++
+	}
+	if u.Copy != nil && !u.Resized {
+		if caps.copyRect {
+			out = appendRectHeader(out, u.Copy.Dst, EncCopyRect)
+			out = binary.BigEndian.AppendUint16(out, uint16(u.Copy.SrcX))
+			out = binary.BigEndian.AppendUint16(out, uint16(u.Copy.SrcY))
+			rects++
+		} else {
+			// The viewer withdrew the encoding after the copy was
+			// planned. Dirty assumed the copy, so send everything.
+			u.Dirty = NewTileSet(u.Frame.W, u.Frame.H)
+			u.Dirty.SetAll()
+		}
 	}
 	if u.Dirty != nil && !u.Dirty.Empty() {
 		var n int
@@ -379,6 +410,8 @@ func (c *Conn) setEncodings(buf []byte) error {
 			if !picked {
 				next.preferred, picked = e, true
 			}
+		case e == EncCopyRect:
+			next.copyRect = true
 		case e == encCursor:
 			next.cursor = true
 		case e == encCursorAlpha:

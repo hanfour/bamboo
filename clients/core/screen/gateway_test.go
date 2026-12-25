@@ -5,6 +5,7 @@ package screen
 import (
 	"context"
 	"encoding/json"
+	"image/jpeg"
 	"io"
 	"net"
 	"net/http"
@@ -301,4 +302,40 @@ func TestServeRFBAllowList(t *testing.T) {
 	if n, err := conn.Read(make([]byte, 12)); err == nil {
 		t.Fatalf("a refused client was sent %d bytes of greeting", n)
 	}
+}
+
+func TestGatewayThumbnails(t *testing.T) {
+	r, srv := remoteRig(t)
+	// The peer asks for a password, so there is no picture to show.
+	if resp := get(t, srv.URL+"/api/thumb?peer=far", ""); resp.StatusCode != http.StatusNoContent {
+		t.Errorf("protected screen: status %d, want 204", resp.StatusCode)
+	}
+	if resp := get(t, srv.URL+"/api/thumb?peer=10.9.9.9", ""); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("unknown device: status %d, want 404", resp.StatusCode)
+	}
+
+	open := newRig(t, 1280, 800, HostConfig{})
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = ServeRFB(open.ctx, ln, open.h, nil) }()
+	lib := serveGateway(t, GatewayConfig{
+		Peers: func() []Peer { return []Peer{{ID: "o", Name: "open", IP: "100.64.0.20"}} },
+		Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, network, ln.Addr().String())
+		},
+	})
+	resp := get(t, lib.URL+"/api/thumb?peer=open", "")
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "image/jpeg" {
+		t.Fatalf("open screen: status %d, type %q", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+	img, err := jpeg.Decode(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := img.Bounds(); b.Dx() != 426 || b.Dy() != 266 {
+		t.Errorf("thumbnail is %v, want 426x266 (a third of 1280x800)", b)
+	}
+	_ = r
 }

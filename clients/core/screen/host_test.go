@@ -6,7 +6,9 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"math/rand"
 	"net"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -50,6 +52,7 @@ func (r *rig) view(quality int, encs ...int32) (*rfb.Client, net.Conn) {
 	if err != nil {
 		r.t.Fatal(err)
 	}
+	conn = &countingConn{Conn: conn}
 	r.t.Cleanup(func() { _ = conn.Close() })
 	_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
 	var cred *rfb.Credentials
@@ -65,6 +68,20 @@ func (r *rig) view(quality int, encs ...int32) (*rfb.Client, net.Conn) {
 	}
 	return c, conn
 }
+
+// countingConn counts the bytes a viewer received.
+type countingConn struct {
+	net.Conn
+	n atomic.Int64
+}
+
+func (c *countingConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	c.n.Add(int64(n))
+	return n, err
+}
+
+func (c *countingConn) received() int64 { return c.n.Load() }
 
 func (r *rig) screen() []byte {
 	w, h := r.b.Size()
@@ -294,5 +311,135 @@ func waitFor(t *testing.T, cond func() bool, msg string) {
 			t.Fatal(msg)
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// terminal paints rows of differing colour runs into area, like lines
+// of text, and returns a function that prints one more line.
+func terminal(b *Synthetic, area rfb.Rect, lineH int, seed int64) func() {
+	rng := rand.New(rand.NewSource(seed)) //nolint:gosec // test data
+	line := func(y int) {
+		b.Fill(rfb.Rect{X: area.X, Y: y, W: area.W, H: lineH}, 0x101010)
+		for x := area.X + 4; x < area.X+area.W-40; {
+			w := 6 + rng.Intn(30)
+			b.Fill(rfb.Rect{X: x, Y: y + 2, W: w, H: lineH - 4}, uint32(rng.Intn(1<<24)))
+			x += w + 4 + rng.Intn(12)
+		}
+	}
+	for y := area.Y; y+lineH <= area.Y+area.H; y += lineH {
+		line(y)
+	}
+	return func() {
+		b.Scroll(area, lineH, 0x101010)
+		line(area.Y + area.H - lineH)
+	}
+}
+
+func TestScrollIsSentAsACopy(t *testing.T) {
+	r := newRig(t, 800, 600, HostConfig{})
+	area := rfb.Rect{X: 64, Y: 64, W: 640, H: 448}
+	printLine := terminal(r.b, area, 16, 1)
+	c, _ := r.view(-1, rfb.EncTight, rfb.EncCopyRect)
+	update(t, c, false)
+
+	copies := 0
+	for i := 0; i < 12; i++ {
+		printLine()
+		// A printed line arrives as several damage reports; read
+		// until the viewer has caught up.
+		for tries := 0; ; tries++ {
+			info := update(t, c, true)
+			copies += info.Copies
+			if _, ok := sameRGB(c.Pix, r.screen()); ok {
+				break
+			}
+			if tries > 20 {
+				t.Fatalf("line %d: the viewer's picture never matched", i)
+			}
+		}
+	}
+	if copies == 0 {
+		t.Fatal("no scroll was sent as a copy")
+	}
+}
+
+func TestScrollCostsLittle(t *testing.T) {
+	area := rfb.Rect{X: 64, Y: 64, W: 640, H: 448}
+	cost := func(encs ...int32) (bytes int64) {
+		r := newRig(t, 800, 600, HostConfig{})
+		terminal(r.b, area, 16, 2)
+		c, conn := r.view(-1, encs...)
+		update(t, c, false)
+		counter := conn.(interface{ received() int64 })
+		start := counter.received()
+		// One whole-area scroll, delivered as a single damage report.
+		r.b.Scroll(area, 16, 0x101010)
+		for tries := 0; ; tries++ {
+			update(t, c, true)
+			if _, ok := sameRGB(c.Pix, r.screen()); ok {
+				break
+			}
+			if tries > 20 {
+				t.Fatal("the viewer's picture never matched")
+			}
+		}
+		return counter.received() - start
+	}
+	with := cost(rfb.EncTight, rfb.EncCopyRect)
+	without := cost(rfb.EncTight)
+	t.Logf("one scrolled line of a 640x448 area: %d bytes with copy, %d without", with, without)
+	if with*4 > without {
+		t.Fatalf("copy saved too little: %d bytes against %d", with, without)
+	}
+}
+
+func TestScrollDownAndViewerWithoutCopy(t *testing.T) {
+	r := newRig(t, 800, 600, HostConfig{})
+	area := rfb.Rect{X: 0, Y: 0, W: 800, H: 600}
+	terminal(r.b, area, 20, 3)
+	a, _ := r.view(-1, rfb.EncTight, rfb.EncCopyRect)
+	b, _ := r.view(-1, rfb.EncZRLE)
+	update(t, a, false)
+	update(t, b, false)
+	for i := 0; i < 6; i++ {
+		r.b.Scroll(area, -40, 0x224466)
+		for _, c := range []*rfb.Client{a, b} {
+			for tries := 0; ; tries++ {
+				info := update(t, c, true)
+				if c == b && info.Copies > 0 {
+					t.Fatal("a copy was sent to a viewer that did not ask for it")
+				}
+				if _, ok := sameRGB(c.Pix, r.screen()); ok {
+					break
+				}
+				if tries > 20 {
+					t.Fatalf("scroll %d: picture never matched", i)
+				}
+			}
+		}
+	}
+}
+
+func TestScrollWithLossyViewerSharpens(t *testing.T) {
+	r := newRig(t, 800, 600, HostConfig{})
+	area := rfb.Rect{X: 0, Y: 0, W: 800, H: 600}
+	printLine := terminal(r.b, area, 16, 4)
+	r.b.Animate(5 * time.Millisecond)
+	c, _ := r.view(6, rfb.EncTight, rfb.EncCopyRect)
+	update(t, c, false)
+	for i := 0; i < 20; i++ {
+		printLine()
+		update(t, c, true)
+	}
+	r.b.StopAnimation()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		update(t, c, true)
+		if _, ok := sameRGB(c.Pix, r.screen()); ok {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("picture never became exact after scrolling stopped")
+		}
 	}
 }

@@ -102,6 +102,43 @@ func (s *Synthetic) Fill(r rfb.Rect, rgb uint32) {
 	s.signal()
 }
 
+// Scroll moves the content of r up by dy pixels (down when dy is
+// negative) and fills the strip that opens with rgb, as a terminal
+// does when a line is printed.
+func (s *Synthetic) Scroll(r rfb.Rect, dy int, rgb uint32) {
+	s.mu.Lock()
+	r = r.Intersect(rfb.Rect{W: s.w, H: s.h})
+	if r.Empty() || dy == 0 || dy >= r.H || -dy >= r.H {
+		s.mu.Unlock()
+		return
+	}
+	row := func(y int) []byte { return s.pix[(y*s.w+r.X)*4:][:r.W*4] }
+	fill := func(y int) {
+		p := row(y)
+		for o := 0; o < len(p); o += 4 {
+			p[o], p[o+1], p[o+2] = byte(rgb), byte(rgb>>8), byte(rgb>>16)
+		}
+	}
+	if dy > 0 {
+		for y := r.Y; y < r.Y+r.H-dy; y++ {
+			copy(row(y), row(y+dy))
+		}
+		for y := r.Y + r.H - dy; y < r.Y+r.H; y++ {
+			fill(y)
+		}
+	} else {
+		for y := r.Y + r.H - 1; y >= r.Y-dy; y-- {
+			copy(row(y), row(y+dy))
+		}
+		for y := r.Y; y < r.Y-dy; y++ {
+			fill(y)
+		}
+	}
+	s.changes.Damage = append(s.changes.Damage, r)
+	s.mu.Unlock()
+	s.signal()
+}
+
 // Resize changes the desktop size and repaints the test card.
 func (s *Synthetic) Resize(w, h int) {
 	s.mu.Lock()

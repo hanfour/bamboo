@@ -47,6 +47,7 @@ type Client struct {
 type UpdateInfo struct {
 	Rects   int
 	JPEG    int
+	Copies  int
 	Resized bool
 	// Area is the number of pixels that were redrawn.
 	Area int
@@ -164,6 +165,29 @@ func (c *Client) SetEncodings(quality int, encs ...int32) error {
 	}
 	_, err := c.rw.Write(msg)
 	return err
+}
+
+// Capture asks for the whole screen and returns the picture once all
+// of it has arrived.
+func (c *Client) Capture() (*image.RGBA, error) {
+	if err := c.Request(false); err != nil {
+		return nil, err
+	}
+	for got := 0; got < c.W*c.H; {
+		info, err := c.ReadUpdate()
+		if err != nil {
+			return nil, err
+		}
+		if info.Resized {
+			got = 0
+			if err := c.Request(false); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		got += info.Area
+	}
+	return c.Image(), nil
 }
 
 // Request asks for an update: the changes when incremental, else the
@@ -376,6 +400,7 @@ func (c *Client) rect(info *UpdateInfo) (last bool, err error) {
 			}
 		}
 	case EncCopyRect:
+		info.Copies++
 		src, err := c.read(4)
 		if err != nil {
 			return false, err

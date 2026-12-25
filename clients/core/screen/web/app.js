@@ -42,6 +42,7 @@ let info = { library: false, sharing: false, name: '' };
 
 const library = {
   peers: [],
+  thumbs: new Map(),
   timer: 0,
 
   show() {
@@ -70,6 +71,34 @@ const library = {
     this.render();
   },
 
+  // thumb shows the last picture of a device at once and fetches a
+  // newer one in the background. Devices that ask for a login have
+  // none and keep the icon.
+  thumb(ip, box) {
+    const known = this.thumbs.get(ip);
+    const show = (url) => {
+      box.style.backgroundImage = `url(${url})`;
+      box.classList.add('live');
+    };
+    if (known && known.url) show(known.url);
+    if (known && Date.now() - known.at < 20000) return;
+    this.thumbs.set(ip, { at: Date.now(), url: known && known.url });
+    fetch(`api/thumb?peer=${encodeURIComponent(ip)}`, { cache: 'no-store' })
+      .then((res) => (res.status === 200 ? res.blob() : null))
+      .then((blob) => {
+        const old = this.thumbs.get(ip);
+        if (old && old.url) URL.revokeObjectURL(old.url);
+        const url = blob ? URL.createObjectURL(blob) : '';
+        this.thumbs.set(ip, { at: Date.now(), url });
+        const live = document.querySelector(`.device[data-ip="${CSS.escape(ip)}"] .thumb`);
+        if (url && live) {
+          live.style.backgroundImage = `url(${url})`;
+          live.classList.add('live');
+        }
+      })
+      .catch(() => {});
+  },
+
   render() {
     const q = $('lib-search').value.trim().toLowerCase();
     const list = this.peers
@@ -82,11 +111,13 @@ const library = {
         b.type = 'button';
         b.className = 'device';
         b.dataset.screen = p.screen;
+        b.dataset.ip = p.ip;
         const kind = p.screen === 'mac' ? t('kindMac') : p.screen ? t('kindReady') : t('kindOff');
         b.innerHTML =
           '<div class="thumb"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div>' +
           '<div class="name"></div><div class="meta"><span class="state"></span><span class="ip"></span></div>';
         b.querySelector('.name').textContent = p.name || p.ip;
+        if (p.screen) this.thumb(p.ip, b.querySelector('.thumb'));
         b.querySelector('.state').textContent = kind;
         b.querySelector('.ip').textContent = p.ip;
         b.addEventListener('click', () => {
