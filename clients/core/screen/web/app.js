@@ -6,6 +6,7 @@
 import { RFB } from './rfb.js';
 import { Keyboard, KEYSYM, charKeysym } from './keys.js';
 import { STRINGS } from './strings.js';
+import { AudioPlayer } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const lang = (navigator.language || 'en').toLowerCase().startsWith('zh') ? 'zh' : 'en';
@@ -171,6 +172,7 @@ const session = {
     // A device's own page knows whether it takes files; for other
     // devices the answer comes with the first attempt.
     $('bar-file').hidden = !peer && !info.files;
+    sound.reset(peer);
     $('bar-name').textContent = this.title();
     document.title = `${this.title()} · bamboo screens`;
     this.connect();
@@ -256,6 +258,7 @@ const session = {
       this.connected = true;
       this.retries = 0;
       overlay.hide();
+      sound.resume();
       if (rfb.name && this.peer) $('bar-name').textContent = this.title();
       stage.focus({ preventScroll: true });
     });
@@ -279,6 +282,7 @@ const session = {
 
   teardown() {
     this.connected = false;
+    sound.stop();
     if (this.keyboard) this.keyboard.destroy();
     this.keyboard = null;
     if (this.rfb) this.rfb.close();
@@ -964,6 +968,87 @@ $('file-input').addEventListener('change', (e) => {
   e.target.value = '';
 });
 
+// Sound: off until the button is pressed, because browsers allow
+// sound only after a click. The choice is kept, so the next session
+// starts with sound when the browser lets it (at the latest with the
+// first click or key).
+const sound = {
+  player: null,
+  none: new Set(), // devices that answered that they send no sound
+  retries: 0,
+  timer: 0,
+
+  // reset prepares the button for a session. A device's own page
+  // knows whether it sends sound; for other devices the answer comes
+  // with the first attempt.
+  reset(peer) {
+    $('bar-audio').hidden = peer ? this.none.has(peer) : !info.audio;
+    this.retries = 0;
+    this.render();
+  },
+
+  render() {
+    const b = $('bar-audio');
+    b.setAttribute('aria-pressed', this.player ? 'true' : 'false');
+    b.title = this.player ? t('audioTurnOff') : t('audioTurnOn');
+  },
+
+  // resume starts the sound of a new connection when it was left on.
+  resume() {
+    if (prefs.get('audio', false) && !$('bar-audio').hidden) this.start();
+  },
+
+  async start() {
+    this.stop();
+    const peer = session.peer;
+    const p = new AudioPlayer();
+    this.player = p;
+    this.render();
+    p.onend = () => {
+      if (this.player !== p) return;
+      this.stop();
+      // The stream ended but the screen is still there: try again a
+      // few times, then leave the button off.
+      if (!session.connected || this.retries >= 3) return toast(t('audioLost'));
+      this.retries++;
+      this.timer = setTimeout(() => this.start(), 1500);
+    };
+    const st = await p.start(peer, session.creds.get(peer));
+    if (this.player !== p) return;
+    if (st.ok) {
+      this.retries = 0;
+      return;
+    }
+    this.stop();
+    if (st.error === 'noaudio') {
+      this.none.add(peer);
+      $('bar-audio').hidden = true;
+      toast(t('audioNone'));
+    } else if (st.error === 'unsupported') {
+      toast(t('audioUnsupported'));
+    } else {
+      toast(t('audioFailed', st.detail || st.error || ''));
+    }
+  },
+
+  stop() {
+    clearTimeout(this.timer);
+    if (this.player) this.player.stop();
+    this.player = null;
+    this.render();
+  },
+};
+$('bar-audio').addEventListener('click', () => {
+  const on = !sound.player;
+  prefs.set('audio', on);
+  sound.retries = 0;
+  if (on) sound.start();
+  else sound.stop();
+  stage.focus({ preventScroll: true });
+});
+// For the end-to-end tests: what the player received and played.
+Object.defineProperty(session, 'audioStats', { get: () => (sound.player ? sound.player.stats : null) });
+
 $('lib-search').addEventListener('input', () => library.render());
 $('lib-refresh').addEventListener('click', () => library.load());
 
@@ -982,6 +1067,7 @@ function applyStrings() {
   $('bar-keys').textContent = t('keys');
   $('bar-clip').textContent = t('clipboard');
   $('bar-file').textContent = t('file');
+  $('bar-audio').textContent = t('audio');
   $('bar-kbd').textContent = t('keyboard');
   $('bar-full').textContent = t('full');
   $('bar-back').title = t('back');

@@ -344,6 +344,11 @@ h1 span {
   background: rgba(255, 255, 255, 0.18);
 }
 
+#bar button[aria-pressed='true'] {
+  background: #f3f3f3;
+  color: #111;
+}
+
 #bar select {
   appearance: none;
   -webkit-appearance: none;

@@ -19,6 +19,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -41,6 +42,8 @@ var (
 	flagUpScreensListen  string
 	flagUpScreenFiles    string
 	flagScreenFiles      string
+	flagUpScreenAudio    string
+	flagScreenAudio      string
 
 	flagScreenListen   string
 	flagScreenWeb      string
@@ -108,6 +111,7 @@ func init() {
 	upCmd.Flags().BoolVar(&flagUpScreenViewOnly, "screen-view-only", false, "let peers watch the screen but not control it")
 	upCmd.Flags().StringVar(&flagUpScreenPassFile, "screen-password-file", "", "file holding a password viewers must give (or set "+screenPasswordEnv+")")
 	upCmd.Flags().StringVar(&flagUpScreenFiles, "screen-files", "", `folder for files peers send to the screen (default: the desktop user's Downloads; "off" to refuse)`)
+	upCmd.Flags().StringVar(&flagUpScreenAudio, "screen-audio", "on", `send the desktop's sound to browser viewers ("off" to disable; needs parec)`)
 	upCmd.Flags().StringVar(&flagUpScreensListen, "screens-listen", net.JoinHostPort("127.0.0.1", strconv.Itoa(screen.WebPort)), `loopback address of the local viewer ("off" to disable)`)
 
 	screenServeCmd.Flags().StringVar(&flagScreenListen, "listen", net.JoinHostPort("127.0.0.1", strconv.Itoa(screen.RFBPort)), `address for VNC clients ("off" to disable)`)
@@ -117,6 +121,7 @@ func init() {
 	screenServeCmd.Flags().StringVar(&flagScreenMonitor, "monitor", "", `share one monitor: its number from 1, its name, or "primary" (default: the whole desktop)`)
 	screenServeCmd.Flags().BoolVar(&flagScreenViewOnly, "view-only", false, "let viewers watch but not control")
 	screenServeCmd.Flags().StringVar(&flagScreenFiles, "files", "", `folder for files viewers send (default: the desktop user's Downloads; "off" to refuse)`)
+	screenServeCmd.Flags().StringVar(&flagScreenAudio, "audio", "on", `send the desktop's sound to browser viewers ("off" to disable; needs parec)`)
 	screenServeCmd.Flags().StringVar(&flagScreenPassFile, "password-file", "", "file holding the password viewers must give")
 
 	screenCaptureCmd.Flags().StringVarP(&flagScreenOut, "output", "o", "screen.png", `PNG file to write, or "-"`)
@@ -261,6 +266,7 @@ func startMeshScreen(ctx context.Context, meshIP, name string, cache *clientsync
 				hosts:    []string{addr.String(), name},
 				allow:    meshAllow(cache),
 				files:    flagUpScreenFiles,
+				audio:    flagUpScreenAudio,
 			})
 			meshScreenLive.Store(false)
 			if err != nil && ctx.Err() == nil {
@@ -288,6 +294,7 @@ type shareConfig struct {
 	webAddr  string // "" disables
 	hosts    []string
 	files    string // folder for received files; "" picks one, "off" refuses
+	audio    string // "off" sends no sound
 	allow    func(netip.Addr) (string, bool)
 }
 
@@ -316,9 +323,13 @@ func shareScreen(ctx context.Context, backend screen.Backend, cfg shareConfig) e
 		}
 		slog.Info("screen shared", "web", "http://"+ln.Addr().String())
 		dir, owner := filesFolder(backend, cfg.files)
+		audio := audioSource(backend, cfg.audio)
+		if audio != nil {
+			defer audio.Close()
+		}
 		gw := screen.NewGateway(screen.GatewayConfig{
 			Host: host, Password: cfg.password, Allow: cfg.allow, Hosts: cfg.hosts, Name: cfg.name,
-			Files: dir, FilesOwner: owner,
+			Files: dir, FilesOwner: owner, Audio: audio,
 		})
 		if dir != "" {
 			slog.Info("screen accepts files", "folder", dir)
@@ -329,6 +340,31 @@ func shareScreen(ctx context.Context, backend screen.Backend, cfg shareConfig) e
 	err := <-errc
 	cancel()
 	return err
+}
+
+var noAudioLogged sync.Once
+
+// audioSource returns the sound of the backend's desktop for browser
+// viewers, or nil when it is turned off or cannot be captured. The
+// capture command runs as the desktop's user, whose sound server a
+// root service cannot reach by itself.
+func audioSource(backend screen.Backend, flag string) *screen.AudioSource {
+	if flag == "off" {
+		return nil
+	}
+	if !screen.AudioAvailable(nil) {
+		noAudioLogged.Do(func() {
+			slog.Info("screen sound is off: parec is not installed (package pulseaudio-utils)")
+		})
+		return nil
+	}
+	cfg := screen.AudioConfig{}
+	if so, ok := backend.(screen.SessionOwner); ok && os.Geteuid() == 0 {
+		if uid, gid, ok := so.Owner(); ok && uid != 0 {
+			cfg.Owner = &[2]int{uid, gid}
+		}
+	}
+	return screen.NewAudioSource(cfg)
 }
 
 // filesFolder picks where files sent to the screen are saved and who
@@ -419,7 +455,7 @@ func runScreenServe(cmd *cobra.Command, _ []string) error {
 	if rfbAddr == "" && webAddr == "" {
 		return errors.New("both --listen and --web are off; nothing to serve")
 	}
-	cfg := shareConfig{password: password, viewOnly: flagScreenViewOnly, rfbAddr: rfbAddr, webAddr: webAddr, files: flagScreenFiles}
+	cfg := shareConfig{password: password, viewOnly: flagScreenViewOnly, rfbAddr: rfbAddr, webAddr: webAddr, files: flagScreenFiles, audio: flagScreenAudio}
 	cfg.name, _ = os.Hostname()
 	if !isLoopbackListen(rfbAddr) || !isLoopbackListen(webAddr) {
 		if password == "" {

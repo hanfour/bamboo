@@ -36,7 +36,14 @@ func startXvfb(t *testing.T, size string) string {
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+		t.Cleanup(func() {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+			// A killed server leaves its socket and lock behind, and
+			// enough of those use up the numbers tried above.
+			_ = os.Remove(fmt.Sprintf("/tmp/.X11-unix/X%d", n))
+			_ = os.Remove(fmt.Sprintf("/tmp/.X%d-lock", n))
+		})
 		for i := 0; i < 100; i++ {
 			if _, err := os.Stat(fmt.Sprintf("/tmp/.X11-unix/X%d", n)); err == nil {
 				return display

@@ -113,7 +113,7 @@ func TestGatewayServesViewerAndInfo(t *testing.T) {
 	if csp := resp.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'self'") {
 		t.Errorf("Content-Security-Policy = %q", csp)
 	}
-	for _, f := range []string{"/app.js", "/rfb.js", "/inflate.js", "/keys.js", "/strings.js", "/style.css", "/icon.svg", "/manifest.webmanifest"} {
+	for _, f := range []string{"/app.js", "/rfb.js", "/inflate.js", "/keys.js", "/strings.js", "/audio.js", "/audio-worklet.js", "/style.css", "/icon.svg", "/manifest.webmanifest"} {
 		if resp := get(t, srv.URL+f, ""); resp.StatusCode != http.StatusOK {
 			t.Errorf("%s: status %d", f, resp.StatusCode)
 		}

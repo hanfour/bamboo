@@ -117,6 +117,12 @@ Drop a file on the picture to send it: it lands in the Downloads folder of
 the desktop user on that device (`--screen-files <folder>` to choose another,
 `--screen-files off` to refuse).
 
+The *Sound* button in the browser viewer plays what the device plays. The
+sharing device needs `parec` (package `pulseaudio-utils`) and PulseAudio or
+PipeWire's PulseAudio service; without it the button is not shown. Sound is
+sent uncompressed, about 1.5 Mbit/s while something plays and nothing while
+the device is quiet. VNC apps get no sound. `--screen-audio off` turns it off.
+
 Only devices currently in the mesh can connect. To ask for a password as
 well, put it in a file and pass `--screen-password-file`, or set
 `BAMBOO_SCREEN_PASSWORD`. `--screen-view-only` lets peers watch but not
@@ -136,7 +142,8 @@ Without a mesh:
 ./bin/bamboo screen capture 100.64.0.7 -o shot.png
 ```
 
-Limits: X11 only on the sharing side (no Wayland yet), no audio. Design and
+Limits: X11 only on the sharing side (no Wayland yet); sound in the browser
+viewer only. Design and
 details: [`docs/design/2026-12-25-screens.md`](../../docs/design/2026-12-25-screens.md).
 
 ## Why root?
