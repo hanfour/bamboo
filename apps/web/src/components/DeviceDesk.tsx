@@ -2,8 +2,9 @@
 
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { appendOutput, canClose, canStart, canType, chunkDecoder, deskTerminal } from '@/lib/deskTerminal';
 
 export type DeskStatus = { ok: true; online: boolean; execEnabled: boolean } | { ok: false; error: string };
 export type DeskCall = { ok: true } | { ok: false; error: string };
@@ -46,7 +47,9 @@ export function DeviceDesk({
   const [path, setPath] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [output, setOutput] = useState('');
-  const [opId, setOpId] = useState<string | null>(null);
+  // idle → open → idle | dropped; see lib/deskTerminal.
+  const [term, sendTerm] = useReducer(deskTerminal, { kind: 'idle' });
+  const opId = term.kind === 'open' ? term.opId : null;
   const [line, setLine] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -73,18 +76,19 @@ export function DeviceDesk({
     // that as a failure and reconnects unless we close first. A later
     // error from that close is not a dropped shell.
     let stopped = false;
+    const decode = chunkDecoder();
     const stop = () => {
       stopped = true;
       source.close();
     };
     const onData = (ev: Event) => {
       const data = (ev as MessageEvent<string>).data;
-      setOutput((prev) => prev + decodeDeskChunk(data));
+      setOutput((prev) => appendOutput(prev, decode(data)));
     };
     const onExit = () => {
       stop();
       setOutput((prev) => `${prev}\n[${closedLabel}]\n`);
-      setOpId(null);
+      sendTerm({ type: 'exited', opId });
     };
     source.addEventListener('data', onData);
     source.addEventListener('exit', onExit);
@@ -92,9 +96,24 @@ export function DeviceDesk({
       if (stopped) return;
       stop();
       setError(droppedLabel);
+      // The shell may still run on the device, but nothing it prints
+      // arrives any more: stop offering to type into it, and offer a
+      // fresh one.
+      sendTerm({ type: 'streamBroke', opId });
     };
     return () => stop();
   }, [actions, opId, closedLabel, droppedLabel]);
+
+  // A shell left open when the drawer closes would keep running on the
+  // device with nobody watching it. Ask the device to end it.
+  const termRef = useRef(term);
+  termRef.current = term;
+  useEffect(
+    () => () => {
+      if (termRef.current.kind !== 'idle') void actions.closeTerm().catch(() => {});
+    },
+    [actions],
+  );
 
   const online = status?.ok === true && status.online;
   const execOn = status?.ok === true && status.execEnabled;
@@ -216,13 +235,13 @@ export function DeviceDesk({
           <button
             type="button"
             className={buttonClass}
-            disabled={pending || !online || !execOn || opId != null}
+            disabled={pending || !online || !execOn || !canStart(term)}
             onClick={() => {
               void run(async () => {
                 const result = await actions.startTerm();
                 if (result.ok) {
                   setOutput('');
-                  setOpId(result.opId);
+                  sendTerm({ type: 'started', opId: result.opId });
                 }
                 return result;
               });
@@ -233,11 +252,18 @@ export function DeviceDesk({
           <button
             type="button"
             className={buttonClass}
-            disabled={pending || opId == null}
+            disabled={pending || !canClose(term)}
             onClick={() => {
+              const wasDropped = term.kind === 'dropped';
               void run(async () => {
                 const result = await actions.closeTerm();
-                if (result.ok) setOpId(null);
+                // After a dropped stream the shell has often ended
+                // already and the device answers "no session": either
+                // way there is nothing left to close.
+                if (result.ok || wasDropped) {
+                  sendTerm({ type: 'closed' });
+                  return;
+                }
                 return result;
               });
             }}
@@ -268,11 +294,11 @@ export function DeviceDesk({
             aria-label={t('input')}
             className={fieldClass}
             value={line}
-            disabled={opId == null}
+            disabled={!canType(term)}
             onChange={(ev) => setLine(ev.target.value)}
             placeholder={t('input')}
           />
-          <button type="submit" className={buttonClass} disabled={pending || opId == null || line === ''}>
+          <button type="submit" className={buttonClass} disabled={pending || !canType(term) || line === ''}>
             {t('send')}
           </button>
         </form>
@@ -288,17 +314,4 @@ function meshCommand(ip: string, peerKey: string): string {
   if (host === '' || key === '') return '';
   const addr = host.includes(':') ? `[${host}]` : host;
   return `bamboo term ${addr}:54110 --peer-key ${key}`;
-}
-
-function decodeDeskChunk(data: string): string {
-  try {
-    const body = JSON.parse(data) as { data?: string };
-    if (!body.data) return '';
-    const binary = atob(body.data);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-    return new TextDecoder().decode(bytes);
-  } catch {
-    return data;
-  }
 }

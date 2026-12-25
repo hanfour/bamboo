@@ -227,7 +227,7 @@
         "input": "終端機輸入",
         "noOutput": "尚無輸出。",
         "closed": "工作階段已結束",
-        "streamClosed": "終端機串流已中斷。"
+        "streamClosed": "與終端機的連線中斷了。請關閉它，或重新開一個。"
       },
       "bandwidth": {
         "window": "最近 {window}",

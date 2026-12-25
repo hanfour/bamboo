@@ -227,7 +227,7 @@
         "input": "Terminal input",
         "noOutput": "No output yet.",
         "closed": "session closed",
-        "streamClosed": "The terminal stream closed."
+        "streamClosed": "The connection to the terminal was lost. Close it, or start a new one."
       },
       "bandwidth": {
         "window": "Last {window}",
