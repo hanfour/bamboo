@@ -412,7 +412,7 @@ func TestRunHeartbeat_FiresPeriodically(t *testing.T) {
 	// of calls observed within the budget plus a non-zero floor.
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
-	sync.RunHeartbeat(ctx, hb, "self", nil, nil, nil)
+	sync.RunHeartbeat(ctx, hb, "self", nil, nil, nil, nil)
 
 	// 50ms is below the 30s cadence — we expect zero heartbeats but
 	// we're really exercising "the loop returns cleanly when ctx is

@@ -68,6 +68,33 @@ type restHeartbeatRequest struct {
 	// ScreenSharing tells the controller whether this device shares
 	// its desktop right now, so the admin UI can offer to open it.
 	ScreenSharing *bool `json:"screenSharing,omitempty"`
+	// Links is the device's live tunnels. Absent when unknown, so the
+	// controller keeps what it has; an empty list clears it.
+	Links *[]restLinkReport `json:"links,omitempty"`
+}
+
+type restLinkReport struct {
+	PublicKey       string `json:"publicKey"`
+	Path            string `json:"path"`
+	LatencyMs       *int32 `json:"latencyMs,omitempty"`
+	RxBytes         uint64 `json:"rxBytes,omitempty"`
+	TxBytes         uint64 `json:"txBytes,omitempty"`
+	LastHandshakeAt int64  `json:"lastHandshakeAt,omitempty"`
+}
+
+func restLinks(in []clientsync.LinkReport) *[]restLinkReport {
+	if in == nil {
+		return nil
+	}
+	out := make([]restLinkReport, 0, len(in))
+	for _, l := range in {
+		r := restLinkReport{PublicKey: l.PublicKey, Path: l.Path, LatencyMs: l.LatencyMs, RxBytes: l.RxBytes, TxBytes: l.TxBytes}
+		if !l.LastHandshakeAt.IsZero() {
+			r.LastHandshakeAt = l.LastHandshakeAt.Unix()
+		}
+		out = append(out, r)
+	}
+	return &out
 }
 
 type restHeartbeatResponse struct {
@@ -91,6 +118,7 @@ func (r *restHeartbeater) Heartbeat(ctx context.Context, args clientsync.Heartbe
 		BytesReceived:       args.BytesReceived,
 		NAT64EgressHealthy:  args.NAT64EgressHealthy,
 		ScreenSharing:       screenSharingNow(),
+		Links:               restLinks(args.Links),
 	})
 	if err != nil {
 		return clientsync.HeartbeatResult{}, err

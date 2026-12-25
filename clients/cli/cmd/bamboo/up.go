@@ -402,7 +402,27 @@ func runUp(cmd *cobra.Command, _ []string) error {
 	}, switchRelay, sleepCtxOK)
 
 	go clientsync.RunEndpointRotation(daemonCtx, reapply.rotate)
-	go clientsync.RunHeartbeat(daemonCtx, heartbeater, resp.GetSelf().GetId(), discover, reportBytes, egress.ActiveHealth)
+	// Links: how this device reaches each peer right now. The prober
+	// runs inside the reporter, so a round trip is measured at most
+	// once per heartbeat and only on tunnels in use.
+	prober := clientsync.NewLatencyProber(clientsync.ICMPPing)
+	reportLinks := func() []clientsync.LinkReport {
+		stats, err := dev.Stats()
+		if err != nil {
+			slog.Debug("wg stats read for link report failed", "err", err)
+			return nil
+		}
+		_, peers := cache.Snapshot()
+		addrs := make(map[string]netip.Addr, len(peers))
+		for _, p := range peers {
+			if a, err := netip.ParseAddr(p.GetIp()); err == nil {
+				addrs[p.GetWireguardPublicKey()] = a
+			}
+		}
+		prober.Probe(stats, func(key string) (netip.Addr, bool) { a, ok := addrs[key]; return a, ok })
+		return clientsync.BuildLinks(stats, time.Now(), prober.Latency)
+	}
+	go clientsync.RunHeartbeat(daemonCtx, heartbeater, resp.GetSelf().GetId(), discover, reportBytes, egress.ActiveHealth, reportLinks)
 	go clientsync.RunWatchPeers(daemonCtx, adapter, reapply, priv, cache, resp.GetSelf().GetId(), refresh, onRelaysChanged, func(resp *bamboov1.RegisterResponse) { reconcileEgress(egress, resp) })
 
 	stop := make(chan os.Signal, 1)
