@@ -2,6 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import type { ActivityEvent } from '@/lib/types';
+import { Link } from '@/i18n/routing';
 
 // ActivityFeed renders the tenant-wide audit log on the dashboard.
 // Mirrors the per-peer Timeline (PeerDrawer.tsx) layout — newest-
@@ -10,7 +11,10 @@ import type { ActivityEvent } from '@/lib/types';
 // i18n namespace (dashboard.activity vs peers.drawer.timeline) and
 // the resource line (peer / policy / etc.) is unique to the
 // tenant-wide view.
-export function ActivityFeed({ events }: { events: ActivityEvent[] }) {
+// `names` maps a device's id to its name. An id means nothing to the
+// person reading; where the device is still known the feed says which
+// one, and links to it.
+export function ActivityFeed({ events, names = {} }: { events: ActivityEvent[]; names?: Record<string, string> }) {
  const t = useTranslations('dashboard.activity');
  if (events.length === 0) {
  return <p className="text-sm text-quiet">{t('empty')}</p>;
@@ -29,7 +33,13 @@ export function ActivityFeed({ events }: { events: ActivityEvent[] }) {
  </div>
  <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs text-quiet">
  <span>{actorLabel(t, e)}</span>
- {e.resourceType && <ResourcePill type={e.resourceType} id={e.resourceId} />}
+ {e.resourceType === 'peer' && e.resourceId && names[e.resourceId] ? (
+ <Link href={{ pathname: '/peers', query: { selected: e.resourceId } }} className="rounded bg-ink-800 px-1.5 py-0.5 text-xs text-bamboo-100 hover:text-bamboo-50 hover:underline hover:underline-offset-4">
+ {names[e.resourceId]}
+ </Link>
+ ) : (
+ e.resourceType && <ResourcePill type={e.resourceType} id={e.resourceId} />
+ )}
  </div>
  </li>
  ))}

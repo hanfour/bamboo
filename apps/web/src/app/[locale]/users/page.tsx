@@ -5,7 +5,8 @@ import { UsersTable } from '@/components/UsersTable';
 import { InvitationsTable } from '@/components/InvitationsTable';
 import { InviteUserButton } from '@/components/InviteUserButton';
 import { FetchErrorState } from '@/components/FetchErrorState';
-import { fetchInvitations, fetchMe, fetchUsers } from '@/lib/api';
+import { fetchInvitations, fetchMe, fetchPeers, fetchUsers } from '@/lib/api';
+import { devicesByOwner, type OwnerDevices } from '@/lib/ownerDevices';
 import type { Invitation, User } from '@/lib/types';
 import { pageTitle } from '@/lib/pageTitle';
 
@@ -23,10 +24,11 @@ export const generateMetadata = () => pageTitle('users');
 // (self-erase is blocked at the controller; hiding the button keeps
 // the UI honest without depending on a backend round-trip).
 export default async function UsersPage() {
- const [users, invitations, me] = await Promise.all([
+ const [users, invitations, me, peers] = await Promise.all([
  fetchUsers(),
  fetchInvitations(),
  fetchMe(),
+ fetchPeers(),
  ]);
  if (users.kind !== 'ok') {
  return <FetchErrorState kind={users.kind} />;
@@ -37,6 +39,8 @@ export default async function UsersPage() {
  invitations={invitations.kind === 'ok' ? invitations.value : []}
  meId={me.userId ?? ''}
  meIsAdmin={Boolean(me.isAdmin)}
+ // Without the device list the column is left out, not shown as zeros.
+ devices={peers.kind === 'ok' ? devicesByOwner(peers.value.peers) : null}
  />
  );
 }
@@ -46,11 +50,13 @@ function UsersView({
  invitations,
  meId,
  meIsAdmin,
+ devices,
 }: {
  users: User[];
  invitations: Invitation[];
  meId: string;
  meIsAdmin: boolean;
+ devices: OwnerDevices | null;
 }) {
  const t = useTranslations('users');
  const hasInvitations = invitations.length > 0;
@@ -70,7 +76,7 @@ function UsersView({
  </header>
 
  <section className="space-y-3">
- <UsersTable users={users} meId={meId} meIsAdmin={meIsAdmin} />
+ <UsersTable users={users} meId={meId} meIsAdmin={meIsAdmin} devices={devices} />
  </section>
 
  <section className="space-y-3">

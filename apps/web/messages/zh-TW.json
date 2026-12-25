@@ -211,7 +211,8 @@
     },
     "busiest": {
       "title": "流量最多的裝置"
-    }
+    },
+    "presenceEmpty": "裝置上線一段時間後，這裡會顯示連線時間：一整年的每一天，網路越忙顏色越深。"
   },
   "peers": {
     "screen": {
@@ -583,7 +584,8 @@
       "provider": "登入方式",
       "createdAt": "加入時間",
       "lastSeen": "最後活動",
-      "actions": "操作"
+      "actions": "操作",
+      "devices": "裝置"
     },
     "role": {
       "admin": "管理員",
@@ -664,7 +666,8 @@
     "inviteCard": {
       "title": "邀請成員",
       "desc": "用電子郵件寄出邀請。對方需用被邀請的信箱登入，你可以決定他是否為管理員。"
-    }
+    },
+    "devicesOnline": "{count} 台在線"
   },
   "dns": {
     "title": "DNS",

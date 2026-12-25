@@ -11,7 +11,7 @@ import {
   type PresenceEntry,
 } from '@/lib/presence';
 
-// Empty cells and the blue ramp follow the Cursor dashboard's activity
+// Empty cells and the ramp (the brand green, light to full) follow the Cursor dashboard's activity
 // chart. Index = level 0..4.
 const LEVEL_CLASS = [
   'bg-[#777]/15',

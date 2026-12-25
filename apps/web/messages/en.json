@@ -211,7 +211,8 @@
     },
     "busiest": {
       "title": "Busiest devices"
-    }
+    },
+    "presenceEmpty": "Connected time appears here once devices have been online for a while: a year of days, darker where the network was busier."
   },
   "peers": {
     "screen": {
@@ -583,7 +584,8 @@
       "provider": "Provider",
       "createdAt": "Joined",
       "lastSeen": "Last seen",
-      "actions": "Actions"
+      "actions": "Actions",
+      "devices": "Devices"
     },
     "role": {
       "admin": "Admin",
@@ -664,7 +666,8 @@
     "inviteCard": {
       "title": "Invite people",
       "desc": "Send an invitation by email. They sign in with the address you invited, and you choose whether they are an admin."
-    }
+    },
+    "devicesOnline": "{count} online"
   },
   "dns": {
     "title": "DNS",

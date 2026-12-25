@@ -54,10 +54,10 @@
   --bad: 185 28 28;
   --warn: 146 64 14;
   --good: 4 120 87;
-  --heat-1: #dfe4fb;
-  --heat-2: #b3c0f5;
-  --heat-3: #7f93e8;
-  --heat-4: #4a63d6;
+  --heat-1: #d3ecdf;
+  --heat-2: #9bd3b6;
+  --heat-3: #4fae80;
+  --heat-4: #14804f;
 }
 
 html.dark {
@@ -90,10 +90,10 @@ html.dark {
   --bad: 248 113 113;
   --warn: 251 191 36;
   --good: 110 231 183;
-  --heat-1: #2a3158;
-  --heat-2: #3d4a8a;
-  --heat-3: #5468c8;
-  --heat-4: #6b85ff;
+  --heat-1: #1d3a2b;
+  --heat-2: #256443;
+  --heat-3: #359a65;
+  --heat-4: #4fd08c;
 }
 
 html,

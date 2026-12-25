@@ -21,7 +21,7 @@ export function MeshMap({ layout, online, total }: { layout: MeshMapLayout; onli
           viewBox={`0 0 ${width} ${height}`}
           role="group"
           aria-label={t('label', { online, total })}
-          className="mx-auto block h-auto w-full min-w-[600px] max-w-[820px]"
+          className="mx-auto block h-auto w-full min-w-[560px] max-w-[820px]"
         >
           {nodes.map((n) => (
             <Spoke key={`l-${n.id}`} n={n} cx={cx} cy={cy} hub={hub} />

@@ -110,21 +110,23 @@ function Dashboard({
  />
  </section>
 
- <section className="grid grid-cols-1 gap-4 xl:grid-cols-3">
- <div className="min-w-0 rounded-2xl bg-ink-900 p-6 xl:col-span-2">
+ {/* The map needs about 700 pixels to be read. Where the page cannot
+ give it that beside the lists, it takes the row and they go under it. */}
+ <section className="grid grid-cols-1 gap-4 min-[1400px]:grid-cols-[minmax(0,1fr)_340px]">
+ <div className="flex min-w-0 flex-col rounded-2xl bg-ink-900 p-6">
  <CardHead label={t('map.title')}>
  <PillLink href="/peers" primary>{t('managePeers')}</PillLink>
  </CardHead>
  {members.length === 0 ? (
  <p className="py-16 text-center text-sm text-quiet">{t('map.empty')}</p>
  ) : (
- <div className="mt-2">
+ <div className="mt-2 flex flex-1 flex-col justify-center">
  <MeshMap layout={layout} online={s.devices.online} total={s.devices.total} />
  </div>
  )}
  </div>
 
- <div className="flex min-w-0 flex-col gap-4">
+ <div className="grid min-w-0 gap-4 md:grid-cols-2 min-[1400px]:flex min-[1400px]:flex-col">
  <div className="rounded-2xl bg-ink-900 p-6">
  <CardHead label={t('attention.title')} />
  {s.attention.length === 0 ? (
@@ -181,13 +183,22 @@ function Dashboard({
  <Does href="/acl" title={t('does.policy.title')} value={t('policyRevisionValue', { revision: overview.policyRevision })} note={overview.recommendationCount > 0 ? t('does.policy.recs', { count: overview.recommendationCount }) : t('does.policy.note')} icon={<TileShield />} />
  </section>
 
+ {/* A year of empty squares says nothing. Until a device has been
+ connected long enough to record, one line says so. */}
+ {presence.length > 0 ? (
  <Card>
  <PresenceHeatmap entries={presence} peers={members.map((p) => ({ id: p.id, hostname: p.hostname }))} today={today} />
  </Card>
+ ) : (
+ <Card>
+ <h2 className="text-[13px] text-quiet">{t('presence.title')}</h2>
+ <p className="mt-2 text-sm text-bamboo-100">{t('presenceEmpty')}</p>
+ </Card>
+ )}
 
  <Card>
  <h2 className="mb-4 text-[13px] text-quiet">{t('recentActivity')}</h2>
- <ActivityFeed events={activity} />
+ <ActivityFeed events={activity} names={Object.fromEntries(peers.map((p) => [p.id, p.hostname]))} />
  </Card>
  </div>
  );

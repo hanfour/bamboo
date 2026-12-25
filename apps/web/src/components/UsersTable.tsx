@@ -8,6 +8,7 @@ import { useState, useTransition } from 'react';
 import { useTranslations } from 'next-intl';
 import { eraseUserAction, signOutAllSessionsAction } from '@/lib/actions';
 import type { User } from '@/lib/types';
+import type { OwnerDevices } from '@/lib/ownerDevices';
 
 // UsersTable mirrors PeerTable's visual vocabulary (hairline border,
 // uppercase tracking-wide header, no row-fill, divide-y rows). Same
@@ -23,10 +24,12 @@ export function UsersTable({
  users,
  meId,
  meIsAdmin,
+ devices = null,
 }: {
  users: User[];
  meId: string;
  meIsAdmin: boolean;
+ devices?: OwnerDevices | null;
 }) {
  const t = useTranslations('users');
  const paging = usePaging(users);
@@ -40,6 +43,7 @@ export function UsersTable({
  <tr>
  <th className="px-4 py-3 font-medium">{t('columns.user')}</th>
  <th className="px-4 py-3 font-medium">{t('columns.role')}</th>
+ {devices && <th className="px-4 py-3 font-medium">{t('columns.devices')}</th>}
  <th className="px-4 py-3 font-medium">{t('columns.provider')}</th>
  <th className="px-4 py-3 font-medium">{t('columns.createdAt')}</th>
  <th className="px-4 py-3 font-medium">{t('columns.lastSeen')}</th>
@@ -67,6 +71,7 @@ export function UsersTable({
  <td className="px-4 py-3">
  <RoleBadge admin={Boolean(u.isAdmin)} />
  </td>
+ {devices && <DevicesCell row={devices[u.email.toLowerCase()]} online={(count) => t('devicesOnline', { count })} />}
  <td className="px-4 py-3 text-xs text-quiet">
  <ProviderLabel provider={u.oidcProvider} />
  </td>
@@ -331,5 +336,19 @@ function UsersEmptyState() {
  </p>
  <p className="text-xs text-quiet">{t('hint')}</p>
  </div>
+ );
+}
+
+// How many devices the person has on the network, and how many are up.
+function DevicesCell({ row, online }: { row: { total: number; online: number } | undefined; online: (count: number) => string }) {
+ if (!row) return <td className="px-4 py-3 text-xs text-quiet">—</td>;
+ return (
+ <td className="px-4 py-3 text-xs">
+ <span className="tabular-nums text-bamboo-50">{row.total}</span>
+ <span className="ml-2 inline-flex items-center gap-1.5 text-quiet">
+ <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${row.online > 0 ? 'bg-accent' : 'bg-bamboo-200/30'}`} />
+ {online(row.online)}
+ </span>
+ </td>
  );
 }
