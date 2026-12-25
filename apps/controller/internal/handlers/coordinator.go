@@ -1059,6 +1059,12 @@ func (h *CoordinatorHandler) WatchPeers(req *bamboov1.WatchPeersRequest, stream 
 		return err
 	}
 	defer cancel()
+	// Tell the device it is subscribed. From here every change reaches
+	// it; anything earlier it must fetch, and it waits for this before
+	// it does, so nothing can fall between the two.
+	if err := stream.SendHeader(metadata.Pairs("bamboo-watch", "subscribed")); err != nil {
+		return err
+	}
 
 	for {
 		select {

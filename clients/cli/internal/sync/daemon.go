@@ -11,6 +11,7 @@ import (
 
 	"github.com/hanfour/bamboo/clients/core/wg"
 	bamboov1 "github.com/hanfour/bamboo/proto/gen/go/bamboo/v1"
+	"google.golang.org/grpc/metadata"
 )
 
 // Applier abstracts the device side so tests can drop in a fake. The
@@ -148,6 +149,10 @@ type Refresher func(ctx context.Context) (*bamboov1.RegisterResponse, error)
 // info level and dropped.
 type RelaysChangedHandler func(ctx context.Context, servers []*bamboov1.RelayServer)
 
+// LinksReporter returns the device's live tunnels for the heartbeat,
+// or nil when it cannot tell.
+type LinksReporter func() []LinkReport
+
 // RunHeartbeat periodically pings the controller until ctx is canceled.
 // When an endpoint discoverer is supplied it re-discovers on every
 // tick so the controller learns about NAT-mapping changes between
@@ -157,10 +162,6 @@ type RelaysChangedHandler func(ctx context.Context, servers []*bamboov1.RelaySer
 // callbacks are nil-safe: callers running in degraded environments
 // (no STUN, no wgctrl) just omit them. Errors are logged and tolerated;
 // the loop continues so a transient outage doesn't kill the daemon.
-// LinksReporter returns the device's live tunnels for the heartbeat,
-// or nil when it cannot tell.
-type LinksReporter func() []LinkReport
-
 func RunHeartbeat(ctx context.Context, hb Heartbeater, peerID string, discover EndpointDiscoverer, reportBytes BytesReporter, reportNAT64Health NAT64HealthReporter, reportLinks LinksReporter) {
 	t := time.NewTicker(HeartbeatInterval)
 	defer t.Stop()
@@ -254,10 +255,17 @@ func RunWatchPeers(
 			backoff = nextBackoff(backoff)
 			continue
 		}
-		// The first stream follows the registration the cache was built
-		// from. Every later one follows a gap.
+		// Every stream follows a gap, the first one too: between the
+		// registration the cache was built from and this subscription
+		// another device may have joined, and the controller replays
+		// nothing. Two devices started together otherwise never learn
+		// of each other. So wait until the controller says the
+		// subscription stands, then fetch what it holds.
+		waitSubscribed(ctx, stream)
 		if opened++; opened > 1 {
 			resync("watch stream reopened")
+		} else {
+			resync("watch stream opened")
 		}
 		// Opening a stream proves nothing: a controller that refuses
 		// this device (deleted, signed out) says so at the first Recv.
@@ -329,6 +337,36 @@ func RunWatchPeers(
 
 // sleepCtx waits for d or ctx cancel, whichever comes first. Returns
 // false when the wait was interrupted by cancellation.
+// subscribedWait bounds how long a device waits to hear that its
+// subscription stands. A controller that predates the signal sends
+// nothing until the first event; the device then fetches anyway.
+var subscribedWait = 5 * time.Second
+
+// readier is a stream that can say when the far end has accepted it.
+// gRPC streams do: their headers arrive once the handler sends them.
+type readier interface {
+	Header() (metadata.MD, error)
+}
+
+func waitSubscribed(ctx context.Context, stream WatchStream) {
+	r, ok := stream.(readier)
+	if !ok {
+		return
+	}
+	done := make(chan struct{})
+	go func() {
+		_, _ = r.Header()
+		close(done)
+	}()
+	t := time.NewTimer(subscribedWait)
+	defer t.Stop()
+	select {
+	case <-done:
+	case <-t.C:
+	case <-ctx.Done():
+	}
+}
+
 func sleepCtx(ctx context.Context, d time.Duration) bool {
 	t := time.NewTimer(d)
 	defer t.Stop()

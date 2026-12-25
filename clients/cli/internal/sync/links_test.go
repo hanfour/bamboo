@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
 package sync
 
@@ -107,7 +107,7 @@ func TestICMPPing_Loopback(t *testing.T) {
 	if c, _, err := openICMP(); err != nil {
 		t.Skipf("no ping socket here: %v", err)
 	} else {
-		c.Close()
+		_ = c.Close()
 	}
 	got := ICMPPing([]netip.Addr{lo}, 2*time.Second)
 	rtt, ok := got[lo]

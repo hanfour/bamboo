@@ -18,6 +18,7 @@ type Links struct {
 	pool db.Querier
 }
 
+// NewLinks returns a Links repository over the given querier.
 func NewLinks(pool db.Querier) *Links { return &Links{pool: pool} }
 
 // LinkReport is one tunnel as the reporting device sees it. The far

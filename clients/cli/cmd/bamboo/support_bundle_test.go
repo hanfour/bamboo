@@ -24,11 +24,11 @@ import (
 // secret itself.
 func TestRedactEnv_KeepsBambooAndRedactsSecrets(t *testing.T) {
 	env := []string{
-		"PATH=/usr/bin",               // dropped: not BAMBOO_*
-		"HOME=/home/han",              // dropped: not BAMBOO_*
-		"SSH_AUTH_SOCK=/tmp/whatever", // dropped: not BAMBOO_*
-		"BAMBOO_TENANT=default",       // kept verbatim
-		"BAMBOO_ADDR=127.0.0.1:8080",  // kept verbatim
+		"PATH=/usr/bin",                                        // dropped: not BAMBOO_*
+		"HOME=/home/han",                                       // dropped: not BAMBOO_*
+		"SSH_AUTH_SOCK=/tmp/whatever",                          // dropped: not BAMBOO_*
+		"BAMBOO_TENANT=default",                                // kept verbatim
+		"BAMBOO_ADDR=127.0.0.1:8080",                           // kept verbatim
 		"BAMBOO_SESSION_SECRET=this-is-32-bytes-of-secret-yes", // redacted (SECRET in name)
 		"BAMBOO_AUTH_KEY=bka_abc_def",                          // redacted (KEY in name)
 		"BAMBOO_SESSION_TOKEN=ey...",                           // redacted (TOKEN in name)

@@ -323,9 +323,9 @@ func TestRunWatchPeers_RefreshesOnPolicyChanged(t *testing.T) {
 
 	allowedPriv, _ := wg.GeneratePrivateKey()
 	deniedPriv, _ := wg.GeneratePrivateKey()
-	refreshCount := 0
+	var refreshCount atomic.Int32
 	refresh := func(_ context.Context) (*bamboov1.RegisterResponse, error) {
-		refreshCount++
+		refreshCount.Add(1)
 		return &bamboov1.RegisterResponse{
 			PolicyRevision: 7,
 			Self:           self,
@@ -380,18 +380,19 @@ func TestRunWatchPeers_RefreshesOnPolicyChanged(t *testing.T) {
 		app.mu.Lock()
 		got := app.count
 		app.mu.Unlock()
-		if got >= 1 {
+		if got >= 2 {
 			break
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
 	app.mu.Lock()
 	defer app.mu.Unlock()
-	if refreshCount != 1 {
-		t.Errorf("refresh called %d times, want 1", refreshCount)
+	// Once after the subscription stands, once for the policy change.
+	if n := refreshCount.Load(); n != 2 {
+		t.Errorf("refresh called %d times, want 2", n)
 	}
-	if app.count != 1 {
-		t.Errorf("Apply count = %d, want 1", app.count)
+	if app.count != 2 {
+		t.Errorf("Apply count = %d, want 2", app.count)
 	}
 	if app.last == nil || len(app.last.Peers) != 1 {
 		t.Fatalf("last cfg = %+v, want exactly one peer (denied peer dropped)", app.last)
@@ -507,7 +508,13 @@ func TestRunWatchPeers_EnforcingPeerAddedRecoveredByPolicyChanged(t *testing.T) 
 
 	cli := &fakeClient{}
 	app := &fakeApplier{}
+	// The controller learns of the newcomer's access only with the
+	// policy change; until then a fetch does not return it.
+	var granted atomic.Bool
 	refresh := func(_ context.Context) (*bamboov1.RegisterResponse, error) {
+		if !granted.Load() {
+			return &bamboov1.RegisterResponse{PolicyRevision: 1, Self: self}, nil
+		}
 		withIPs := &bamboov1.Peer{
 			Id: newbie.GetId(), Ip: newbie.GetIp(), WireguardPublicKey: newbie.GetWireguardPublicKey(),
 			AllowedIps: []string{"100.64.0.2/32"},
@@ -541,11 +548,14 @@ func TestRunWatchPeers_EnforcingPeerAddedRecoveredByPolicyChanged(t *testing.T) 
 	}
 
 	evts <- &bamboov1.WatchPeersEvent{Event: &bamboov1.WatchPeersEvent_PeerAdded{PeerAdded: &bamboov1.PeerAdded{Peer: newbie}}}
-	if cfg := waitApplies(1); len(cfg.Peers) != 0 {
+	// One apply for the fetch that follows the subscription, one for
+	// the event.
+	if cfg := waitApplies(2); len(cfg.Peers) != 0 {
 		t.Fatalf("enforcing cache build kept a peer without AllowedIps: %+v", cfg.Peers)
 	}
+	granted.Store(true)
 	evts <- &bamboov1.WatchPeersEvent{Event: &bamboov1.WatchPeersEvent_PolicyChanged{PolicyChanged: &bamboov1.PolicyChanged{PolicyRevision: 1}}}
-	cfg := waitApplies(2)
+	cfg := waitApplies(3)
 	if len(cfg.Peers) != 1 || len(cfg.Peers[0].AllowedIPs) != 1 || cfg.Peers[0].AllowedIPs[0].String() != "100.64.0.2/32" {
 		t.Fatalf("after PolicyChanged refresh, peers = %+v; want newbie with 100.64.0.2/32", cfg.Peers)
 	}
@@ -594,15 +604,40 @@ func TestRunWatchPeers_RefreshesAfterAReconnect(t *testing.T) {
 		_, _, errs = cli.snapshot()
 		return errs != nil
 	})
-	if n := atomic.LoadInt32(&calls); n != 0 {
-		t.Fatalf("refreshed %d times on the first stream; the cache is fresh from registration", n)
-	}
+	waitFor(t, "the fetch that follows the first subscription", func() bool { return atomic.LoadInt32(&calls) == 1 })
 	errs <- errors.New("connection reset")
 
-	waitFor(t, "a refresh after the reconnect", func() bool { return atomic.LoadInt32(&calls) == 1 })
+	waitFor(t, "a refresh after the reconnect", func() bool { return atomic.LoadInt32(&calls) == 2 })
 	waitFor(t, "the removed peer to leave the cache", func() bool {
 		_, peers := cache.Snapshot()
 		return len(peers) == 0
+	})
+}
+
+// Two devices started together: the second registers after the first
+// did but before the first subscribed, so no event tells the first.
+// The fetch that follows the subscription does.
+func TestRunWatchPeers_LearnsOfAPeerThatJoinedBeforeItSubscribed(t *testing.T) {
+	priv, _ := wg.GeneratePrivateKey()
+	self := peer("self", "100.64.0.1")
+	twin := peer("twin", "100.64.0.2")
+	twin.AllowedIps = []string{"100.64.0.2/32"}
+	cache := sync.New(self, nil) // registration saw nobody
+	var calls int32
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	app := &fakeApplier{}
+	go sync.RunWatchPeers(ctx, &fakeClient{}, app, priv, cache, self.GetId(), refreshTo(self, &calls, twin), nil, nil)
+
+	waitFor(t, "the twin to reach the cache without any event", func() bool {
+		_, peers := cache.Snapshot()
+		return len(peers) == 1 && peers[0].GetId() == twin.GetId()
+	})
+	waitFor(t, "the device to be configured with it", func() bool {
+		app.mu.Lock()
+		defer app.mu.Unlock()
+		return app.last != nil && len(app.last.Peers) == 1
 	})
 }
 

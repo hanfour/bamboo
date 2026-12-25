@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
 package sync
 
@@ -23,7 +23,7 @@ func ICMPPing(targets []netip.Addr, timeout time.Duration) map[netip.Addr]time.D
 	if err != nil {
 		return out
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	nonce := make([]byte, 8)
 	if _, err := rand.Read(nonce); err != nil {

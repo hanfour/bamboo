@@ -14,5 +14,8 @@ DEB / RPM packaging and a systemd unit are not built yet.
 
 - Go 1.23+
 - systemd unit
-- WireGuard kernel module (preferred) or `wireguard-go` userspace fallback
+- WireGuard kernel module where the kernel has it; otherwise WireGuard
+  runs inside the `bamboo` process on a TUN device (needs `/dev/net/tun`).
+  `BAMBOO_USERSPACE=1` forces the latter. Either way the control socket
+  is the standard one, so `wg show` and `bamboo status` work.
 - DEB / RPM packages

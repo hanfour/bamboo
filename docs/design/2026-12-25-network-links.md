@@ -75,6 +75,26 @@ not probed, so it closes as it would have.
 - The list API filters after reading the tenant's devices; it bounds
   the response, not the query. The console still loads the whole list,
   because its counts, map and summary need it.
-- Links were exercised through the HTTP API and with WireGuard state in
-  unit tests. This repository's CI has no kernel WireGuard, so a
-  two-machine run of the reporting client is not covered there.
+- The relayed path is covered by unit tests on WireGuard state, not by
+  a run through a real relay.
+
+## How it was checked
+
+Two real clients in two network namespaces, routed through the host,
+against a real controller and Postgres, WireGuard running in userspace
+(the test host's kernel has none). Started at the same instant in a new
+tenant; 4 MB sent through the tunnel. The controller then served one
+link, reported by both ends: direct, 1 ms, the handshake time and the
+byte counts WireGuard showed.
+
+That run found three faults, fixed with it:
+
+- **Two first requests for a new tenant** raced; the loser got a 500.
+  `GetOrCreate` now reads the row the winner made.
+- **Two devices started together never met.** The second registered
+  after the first's registration but before its subscription, and the
+  controller replays nothing. The controller now says when a
+  subscription stands (a gRPC header) and the client fetches the device
+  list at that point — on the first stream as on every later one.
+- **No WireGuard in the kernel meant no client.** See
+  `clients/core/device/userspace_linux.go`.

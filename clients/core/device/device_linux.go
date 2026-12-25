@@ -43,6 +43,9 @@ type linuxDevice struct {
 	mu        sync.Mutex
 	endpoints map[wgtypes.Key]string
 	link      netlink.Link
+	// user is set when WireGuard runs in this process instead of the
+	// kernel; see userspace_linux.go.
+	user *userspace
 }
 
 type wireGuardClient interface {
@@ -116,6 +119,10 @@ func (d *linuxDevice) Close() error {
 	if d.link == nil {
 		return nil
 	}
+	if d.user != nil {
+		d.user.Close() // takes the TUN interface with it
+		return nil
+	}
 	return netlink.LinkDel(d.link)
 }
 
@@ -130,10 +137,27 @@ func (d *linuxDevice) ensureLink() error {
 	attrs.Name = d.opts.InterfaceName
 	attrs.MTU = d.opts.MTU
 	wgLink := &netlink.Wireguard{LinkAttrs: attrs}
-	if err := netlink.LinkAdd(wgLink); err != nil {
-		return fmt.Errorf("link add: %w", err)
+	var addErr error
+	if !userspaceForced() {
+		if addErr = netlink.LinkAdd(wgLink); addErr == nil {
+			d.link = wgLink
+			return nil
+		}
+		if !kernelLacksWireGuard(addErr) {
+			return fmt.Errorf("link add: %w", addErr)
+		}
 	}
-	d.link = wgLink
+	// No WireGuard in this kernel (or the fallback was asked for): run
+	// it here, on a TUN device.
+	user, link, err := startUserspace(d.opts.InterfaceName, d.opts.MTU)
+	if err != nil {
+		if addErr != nil {
+			return fmt.Errorf("kernel WireGuard unavailable (%v) and userspace failed: %w", addErr, err)
+		}
+		return fmt.Errorf("userspace WireGuard: %w", err)
+	}
+	slog.Info("running WireGuard in userspace", "iface", d.opts.InterfaceName, "forced", userspaceForced())
+	d.user, d.link = user, link
 	return nil
 }
 
