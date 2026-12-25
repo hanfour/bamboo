@@ -103,9 +103,9 @@ function Dashboard({
  <Stat label={t('stats.traffic')} value={formatBytes(s.traffic.rx + s.traffic.tx)} note={t('stats.trafficNote', { rx: formatBytes(s.traffic.rx), tx: formatBytes(s.traffic.tx) })} />
  <Stat
  label={t('stats.relays')}
- value={relays === null ? '—' : `${s.relays.healthy}`}
- unit={relays === null ? undefined : `/ ${s.relays.total}`}
- note={relays === null ? t('stats.relaysHidden') : s.relays.down > 0 ? t('stats.relaysDown', { count: s.relays.down }) : t('stats.relaysNote')}
+ value={relays === null || s.relays.total === 0 ? '—' : `${s.relays.healthy}`}
+ unit={relays === null || s.relays.total === 0 ? undefined : `/ ${s.relays.total}`}
+ note={relays === null ? t('stats.relaysHidden') : s.relays.total === 0 ? t('stats.relaysNone') : s.relays.down > 0 ? t('stats.relaysDown', { count: s.relays.down }) : t('stats.relaysNote')}
  tone={s.relays.down > 0 ? 'bad' : undefined}
  />
  </section>

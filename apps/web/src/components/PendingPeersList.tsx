@@ -70,14 +70,14 @@ function PendingPeerRow({ peer, isLast }: { peer: Peer; isLast: boolean }) {
     <div
       className={[
         'relative flex flex-wrap items-center gap-4 bg-ink-900/50 px-5 py-4',
-        'before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-bamboo-400',
+        'before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-warn',
         !isLast && 'border-b border-ink-800',
       ]
         .filter(Boolean)
         .join(' ')}
     >
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex items-baseline gap-3">
+      <div className="min-w-[14rem] flex-1 space-y-1">
+        <div className="flex flex-wrap items-baseline gap-x-3">
           <span className="font-medium text-bamboo-50">{peer.hostname}</span>
           {peer.peerDnsName && (
             <span className="font-mono text-xs">

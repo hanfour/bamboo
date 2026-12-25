@@ -343,7 +343,7 @@ function UsersEmptyState() {
 function DevicesCell({ row, online }: { row: { total: number; online: number } | undefined; online: (count: number) => string }) {
  if (!row) return <td className="px-4 py-3 text-xs text-quiet">—</td>;
  return (
- <td className="px-4 py-3 text-xs">
+ <td className="whitespace-nowrap px-4 py-3 text-xs">
  <span className="tabular-nums text-bamboo-50">{row.total}</span>
  <span className="ml-2 inline-flex items-center gap-1.5 text-quiet">
  <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${row.online > 0 ? 'bg-accent' : 'bg-bamboo-200/30'}`} />
