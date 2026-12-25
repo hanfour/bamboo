@@ -244,7 +244,14 @@ func startMeshScreen(ctx context.Context, meshIP, name string, cache *clientsync
 		return
 	}
 	go func() {
+		// The loop is: waiting for a desktop → serving → (it ended)
+		// → waiting again. "Serving" starts when the ports are bound,
+		// not when the display opened: with a port taken by another
+		// program the device used to tell the controller it was
+		// sharing while nothing listened.
 		waiting := false
+		retry := screenRetryFirst
+		lastErr := ""
 		for ctx.Err() == nil {
 			backend, err := openScreenBackend(flagUpScreenDisplay, flagUpScreenXauth)
 			if err != nil {
@@ -256,8 +263,9 @@ func startMeshScreen(ctx context.Context, meshIP, name string, cache *clientsync
 				continue
 			}
 			waiting = false
-			meshScreenLive.Store(true)
+			started := time.Now()
 			err = shareScreen(ctx, backend, shareConfig{
+				live:     func() { meshScreenLive.Store(true) },
 				name:     name,
 				password: password,
 				viewOnly: flagUpScreenViewOnly,
@@ -269,12 +277,39 @@ func startMeshScreen(ctx context.Context, meshIP, name string, cache *clientsync
 				audio:    flagUpScreenAudio,
 			})
 			meshScreenLive.Store(false)
+			retry = nextScreenRetry(retry, time.Since(started))
 			if err != nil && ctx.Err() == nil {
-				slog.Warn("screen sharing stopped; retrying", "err", err)
+				// The same failure every few seconds is said once.
+				if msg := err.Error(); msg != lastErr || retry == screenRetryFirst {
+					slog.Warn("screen sharing stopped; retrying", "err", err, "in", retry)
+					lastErr = msg
+				}
 			}
-			sleepCtx(ctx, 2*time.Second)
+			sleepCtx(ctx, retry)
 		}
 	}()
+}
+
+const (
+	screenRetryFirst = 2 * time.Second
+	screenRetryMax   = time.Minute
+	// A share that ran this long was working; what ended it is new.
+	screenRetrySettled = 30 * time.Second
+)
+
+// nextScreenRetry is how long to wait before sharing again, given the
+// previous wait and how long the share that just ended had run. A share
+// that fails at once (a taken port) is retried ever more slowly; one
+// that worked and then ended (a logout) is retried promptly.
+func nextScreenRetry(prev, ran time.Duration) time.Duration {
+	if ran >= screenRetrySettled {
+		return screenRetryFirst
+	}
+	next := prev * 2
+	if next > screenRetryMax {
+		return screenRetryMax
+	}
+	return next
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) {
@@ -296,6 +331,8 @@ type shareConfig struct {
 	files    string // folder for received files; "" picks one, "off" refuses
 	audio    string // "off" sends no sound
 	allow    func(netip.Addr) (string, bool)
+	// live is called once every address asked for is listening.
+	live func()
 }
 
 // shareScreen serves one backend until it fails or ctx ends, and
@@ -337,6 +374,9 @@ func shareScreen(ctx context.Context, backend screen.Backend, cfg shareConfig) e
 		go func() { errc <- gw.Serve(ctx, ln) }()
 	}
 	go func() { errc <- host.Run(ctx) }()
+	if cfg.live != nil {
+		cfg.live()
+	}
 	err := <-errc
 	cancel()
 	return err

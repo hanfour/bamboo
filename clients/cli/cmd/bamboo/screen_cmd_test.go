@@ -130,3 +130,80 @@ func TestScreenServeAndCapture(t *testing.T) {
 		t.Errorf("picture is %v, want 1280x800", b)
 	}
 }
+
+// "Sharing" is reported to the controller from the moment the ports
+// listen. With the port taken by something else, nothing listens, and
+// the device must not say it shares.
+func TestShareScreenIsNotLiveWhenThePortIsTaken(t *testing.T) {
+	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = taken.Close() }()
+
+	backend, err := openScreenBackend("test", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	live := false
+	err = shareScreen(context.Background(), backend, shareConfig{
+		name: "t", password: "pw-for-test", rfbAddr: taken.Addr().String(),
+		live: func() { live = true },
+	})
+	if err == nil {
+		t.Fatal("sharing on a taken port succeeded")
+	}
+	if live {
+		t.Fatal("reported as live although the port could not be bound")
+	}
+}
+
+func TestShareScreenIsLiveOnceItListens(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	_ = ln.Close()
+
+	backend, err := openScreenBackend("test", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	live := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- shareScreen(ctx, backend, shareConfig{
+			name: "t", password: "pw-for-test", rfbAddr: addr,
+			live: func() { close(live) },
+		})
+	}()
+	select {
+	case <-live:
+	case <-time.After(5 * time.Second):
+		t.Fatal("never reported live")
+	}
+	c, err := net.DialTimeout("tcp", addr, 2*time.Second)
+	if err != nil {
+		t.Fatalf("reported live but nothing listens: %v", err)
+	}
+	_ = c.Close()
+	cancel()
+	<-done
+}
+
+func TestNextScreenRetry(t *testing.T) {
+	// A share that fails at once is retried ever more slowly, up to a limit.
+	d := screenRetryFirst
+	for i := 0; i < 10; i++ {
+		d = nextScreenRetry(d, time.Second)
+	}
+	if d != screenRetryMax {
+		t.Fatalf("after repeated quick failures the wait is %v, want %v", d, screenRetryMax)
+	}
+	// One that worked and then ended is retried promptly.
+	if got := nextScreenRetry(d, time.Hour); got != screenRetryFirst {
+		t.Fatalf("after a share that lasted the wait is %v, want %v", got, screenRetryFirst)
+	}
+}

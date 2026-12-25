@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -116,7 +117,7 @@ func (r *restHeartbeater) Heartbeat(ctx context.Context, args clientsync.Heartbe
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		raw, _ := io.ReadAll(resp.Body)
-		return clientsync.HeartbeatResult{}, fmt.Errorf("heartbeat http %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+		return clientsync.HeartbeatResult{}, &httpStatusError{op: "heartbeat", code: resp.StatusCode, body: strings.TrimSpace(string(raw))}
 	}
 	var out restHeartbeatResponse
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
@@ -134,6 +135,27 @@ func (r *restHeartbeater) Heartbeat(ctx context.Context, args clientsync.Heartbe
 	}, nil
 }
 
+// httpStatusError is a controller answer other than success. The status
+// is a field so callers decide on the number; they used to look for
+// "401" in the message, which a body or a port containing those digits
+// also satisfied.
+type httpStatusError struct {
+	op   string
+	code int
+	body string
+}
+
+func (e *httpStatusError) Error() string { return fmt.Sprintf("%s http %d: %s", e.op, e.code, e.body) }
+
+// statusOf returns the HTTP status err carries, or 0.
+func statusOf(err error) int {
+	var se *httpStatusError
+	if errors.As(err, &se) {
+		return se.code
+	}
+	return 0
+}
+
 // refreshingHeartbeater re-registers once when the controller rejects
 // the bearer, then retries that heartbeat. The cooldown stops a dead
 // credential from calling Register on every 30s tick.
@@ -142,6 +164,10 @@ type refreshingHeartbeater struct {
 	refresh func(context.Context) error
 	mu      sync.Mutex
 	last    time.Time
+	// refused is the last "this device is not welcome" status (403 or
+	// 404), so the explanation is logged when it starts and when it
+	// ends, not on every beat.
+	refused int
 }
 
 func newRefreshingHeartbeater(inner clientsync.Heartbeater, refresh func(context.Context) error) clientsync.Heartbeater {
@@ -150,7 +176,9 @@ func newRefreshingHeartbeater(inner clientsync.Heartbeater, refresh func(context
 
 func (h *refreshingHeartbeater) Heartbeat(ctx context.Context, args clientsync.HeartbeatArgs) (clientsync.HeartbeatResult, error) {
 	res, err := h.inner.Heartbeat(ctx, args)
-	if err == nil || h.refresh == nil || !strings.Contains(err.Error(), "401") {
+	code := statusOf(err)
+	h.noteRefusal(err, code)
+	if err == nil || h.refresh == nil || code != http.StatusUnauthorized {
 		return res, err
 	}
 	h.mu.Lock()
@@ -166,4 +194,27 @@ func (h *refreshingHeartbeater) Heartbeat(ctx context.Context, args clientsync.H
 	}
 	slog.Info("peer session refreshed after heartbeat rejected the bearer")
 	return h.inner.Heartbeat(ctx, args)
+}
+
+// noteRefusal says, once, that the controller no longer accepts this
+// device. A removed or disabled device used to beat on for ever with
+// only a generic "heartbeat failed" every thirty seconds to show for it.
+func (h *refreshingHeartbeater) noteRefusal(err error, code int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	refused := 0
+	if code == http.StatusForbidden || code == http.StatusNotFound {
+		refused = code
+	}
+	switch {
+	case refused != 0 && h.refused == 0:
+		slog.Error("the controller no longer accepts this device: it was removed or disabled by an admin. "+
+			"Traffic to other devices will stop. Ask an admin to enable it, or run 'bamboo up' with a new key to join again.",
+			"status", code)
+	case refused == 0 && h.refused != 0 && err == nil:
+		slog.Info("the controller accepts this device again")
+	case refused == 0 && err != nil:
+		return // some other failure says nothing about being refused
+	}
+	h.refused = refused
 }
