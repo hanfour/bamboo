@@ -1123,3 +1123,65 @@ func TestPeers_UpdateClientInfo(t *testing.T) {
 		t.Errorf("os-only update = %q/%q, want darwin/0.1.19", got.OS, got.ClientVersion)
 	}
 }
+
+// TestPeers_SetScreenSharing checks that the heartbeat-reported flag
+// round-trips through every query that loads a peer.
+func TestPeers_SetScreenSharing(t *testing.T) {
+	pool := requireDB(t)
+	tenants := repo.NewTenants(pool)
+	peers := repo.NewPeers(pool)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	slug := fmt.Sprintf("screen-test-%s", uuid.NewString()[:8])
+	tenant, err := tenants.GetOrCreate(ctx, slug, "Screen Test", "100.64.0.0/24")
+	if err != nil {
+		t.Fatalf("tenant: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM tenants WHERE id = $1`, tenant.ID)
+	})
+
+	key := randomB64(t)
+	p, err := peers.Insert(ctx, &repo.Peer{
+		TenantID:           tenant.ID,
+		Hostname:           "screen-peer",
+		WireGuardPublicKey: key,
+		IP:                 "100.64.0.21",
+		Status:             "online",
+	})
+	if err != nil {
+		t.Fatalf("Insert: %v", err)
+	}
+	if p.ScreenSharing {
+		t.Fatal("a new peer starts out sharing its screen")
+	}
+
+	for _, want := range []bool{true, true, false} {
+		if err := peers.SetScreenSharing(ctx, p.ID, want); err != nil {
+			t.Fatalf("SetScreenSharing(%v): %v", want, err)
+		}
+		got, err := peers.GetByID(ctx, p.ID)
+		if err != nil {
+			t.Fatalf("GetByID: %v", err)
+		}
+		if got.ScreenSharing != want {
+			t.Errorf("GetByID: ScreenSharing = %v, want %v", got.ScreenSharing, want)
+		}
+		byKey, err := peers.FindByPubKey(ctx, tenant.ID, key)
+		if err != nil {
+			t.Fatalf("FindByPubKey: %v", err)
+		}
+		if byKey.ScreenSharing != want {
+			t.Errorf("FindByPubKey: ScreenSharing = %v, want %v", byKey.ScreenSharing, want)
+		}
+		list, err := peers.ListByTenant(ctx, tenant.ID)
+		if err != nil {
+			t.Fatalf("ListByTenant: %v", err)
+		}
+		if len(list) != 1 || list[0].ScreenSharing != want {
+			t.Errorf("ListByTenant: %d peers, ScreenSharing want %v", len(list), want)
+		}
+	}
+}

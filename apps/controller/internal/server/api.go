@@ -582,6 +582,10 @@ type apiPeerJSON struct {
 	ConnectionPath      *string    `json:"connectionPath,omitempty"`
 	ConnectionPathAt    *time.Time `json:"connectionPathAt,omitempty"`
 	ConnectionLatencyMs *int32     `json:"connectionLatencyMs,omitempty"`
+	// ScreenSharing is true while the peer reports that it shares its
+	// desktop with the mesh. The viewer connects device to device;
+	// this only tells the UI that there is a screen to open.
+	ScreenSharing bool `json:"screenSharing,omitempty"`
 	// UpgradeAvailable is true iff the peer's ClientVersion is
 	// strictly behind the release-feed's latest tag. Omitempty
 	// elides the false case so a disabled feed produces the same
@@ -657,6 +661,7 @@ func peerToJSON(p *repo.Peer) apiPeerJSON {
 		ConnectionPath:      p.ConnectionPath,
 		ConnectionPathAt:    p.ConnectionPathAt,
 		ConnectionLatencyMs: p.ConnectionLatencyMs,
+		ScreenSharing:       p.ScreenSharing,
 		// ApprovedByEmail intentionally left empty here — the
 		// admin's email lives on users, and we don't LEFT JOIN
 		// twice in the peer queries. The pending-list UI doesn't

@@ -144,6 +144,9 @@ export function PeerTable({ peers, latestClientVersion, selectedId, onSelect }: 
  label={t(`status.${p.status}`)}
  connectionPath={p.connectionPath}
  />
+ {p.screenSharing && p.status === 'online' && (
+ <ScreenLink ip={p.ip} label={t('screen.open')} hint={t('screen.hint')} />
+ )}
  </td>
  <td className="px-3 py-3 align-middle text-xs text-bamboo-200/60">
  {p.lastSeenAt ? formatRelative(p.lastSeenAt) : '—'}
@@ -333,6 +336,34 @@ function StatusBadge({
  </span>
  )}
  </span>
+ );
+}
+
+// ScreenLink opens the viewer the device itself serves on its mesh
+// address. The session runs browser to device inside the mesh, so
+// it works from a computer that is on the mesh and nowhere else; the
+// controller is not in the path.
+export function screenUrl(ip: string): string {
+ const host = ip.includes(':') ? `[${ip}]` : ip;
+ return `http://${host}:54111/`;
+}
+
+function ScreenLink({ ip, label, hint }: { ip: string; label: string; hint: string }) {
+ return (
+ <a
+ href={screenUrl(ip)}
+ target="_blank"
+ rel="noreferrer noopener"
+ title={hint}
+ onClick={(e) => e.stopPropagation()}
+ className="ml-3 inline-flex items-center gap-1 rounded-full border border-bamboo-200/20 px-2 py-0.5 text-xs text-bamboo-100/80 hover:border-bamboo-200/50 hover:text-bamboo-100"
+ >
+ <svg aria-hidden viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+ <rect x="3" y="4" width="18" height="12" rx="2" />
+ <path d="M8 20h8M12 16v4" />
+ </svg>
+ {label}
+ </a>
  );
 }
 

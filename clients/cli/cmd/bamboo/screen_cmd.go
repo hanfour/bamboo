@@ -19,6 +19,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	clientsync "github.com/hanfour/bamboo/clients/cli/internal/sync"
@@ -196,6 +197,16 @@ func meshPeers(cache *clientsync.PeerCache) func() []screen.Peer {
 	}
 }
 
+// meshScreenLive is true while this device serves its desktop on the
+// mesh: --screen was given and a desktop session is open.
+var meshScreenLive atomic.Bool
+
+// screenSharingNow is what the heartbeat reports.
+func screenSharingNow() *bool {
+	live := meshScreenLive.Load()
+	return &live
+}
+
 // startMeshScreen shares the desktop on the mesh address for as long
 // as ctx lives. The desktop may not exist yet (a service starts
 // before anyone logs in) and may go away (logout), so the display is
@@ -228,6 +239,7 @@ func startMeshScreen(ctx context.Context, meshIP, name string, cache *clientsync
 				continue
 			}
 			waiting = false
+			meshScreenLive.Store(true)
 			err = shareScreen(ctx, backend, shareConfig{
 				name:     name,
 				password: password,
@@ -238,6 +250,7 @@ func startMeshScreen(ctx context.Context, meshIP, name string, cache *clientsync
 				allow:    meshAllow(cache),
 				files:    flagUpScreenFiles,
 			})
+			meshScreenLive.Store(false)
 			if err != nil && ctx.Err() == nil {
 				slog.Warn("screen sharing stopped; retrying", "err", err)
 			}

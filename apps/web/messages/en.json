@@ -102,6 +102,10 @@
     }
   },
   "peers": {
+    "screen": {
+      "open": "Screen",
+      "hint": "Open this device's screen in a new tab. Your computer must be on the mesh; the session runs device to device."
+    },
     "title": "Peers",
     "subtitle": "Every device on your tailnet and its MagicDNS name.",
     "addPeer": "Add peer",

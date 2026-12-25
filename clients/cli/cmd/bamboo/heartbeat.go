@@ -64,6 +64,9 @@ type restHeartbeatRequest struct {
 	// a non-egress peer / pre-C3 controller sees nothing — the controller
 	// reads absent as "judge by staleness only".
 	NAT64EgressHealthy *bool `json:"nat64EgressHealthy,omitempty"`
+	// ScreenSharing tells the controller whether this device shares
+	// its desktop right now, so the admin UI can offer to open it.
+	ScreenSharing *bool `json:"screenSharing,omitempty"`
 }
 
 type restHeartbeatResponse struct {
@@ -86,6 +89,7 @@ func (r *restHeartbeater) Heartbeat(ctx context.Context, args clientsync.Heartbe
 		BytesSent:           args.BytesSent,
 		BytesReceived:       args.BytesReceived,
 		NAT64EgressHealthy:  args.NAT64EgressHealthy,
+		ScreenSharing:       screenSharingNow(),
 	})
 	if err != nil {
 		return clientsync.HeartbeatResult{}, err

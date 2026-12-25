@@ -78,6 +78,10 @@ export type Peer = {
   connectionPath?: 'direct' | 'relay' | 'unknown';
   connectionPathAt?: string;
   connectionLatencyMs?: number;
+  // screenSharing is true while the device reports that it shares its
+  // desktop with the mesh (bamboo up --screen). The viewer connects
+  // device to device; the controller only relays this hint.
+  screenSharing?: boolean;
   // advertisedRoutes / approvedRoutes / exitNodeCapable /
   // exitNodeApproved / usingExitNodePeerId implement subnet routing
   // (issue #136) and exit nodes (issue #137). The peer reports what

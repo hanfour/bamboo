@@ -484,6 +484,10 @@ type peerHeartbeatRequest struct {
 	// CLI → the controller leaves the health columns unchanged (judged by
 	// staleness only). Present true/false → persisted as healthy/unhealthy.
 	NAT64EgressHealthy *bool `json:"nat64EgressHealthy,omitempty"`
+	// ScreenSharing is whether the peer shares its desktop with the
+	// mesh right now. nil → a client that does not report it; the
+	// column is left as it is.
+	ScreenSharing *bool `json:"screenSharing,omitempty"`
 }
 
 type peerHeartbeatResponse struct {
@@ -632,7 +636,8 @@ func (h *HTTPServer) recordHeartbeatSideChannel(r *http.Request, peerID uuid.UUI
 	}
 	doBytes := body.BytesSent > 0 || body.BytesReceived > 0
 	doHealth := body.NAT64EgressHealthy != nil
-	if !doPath && !doBytes && !doHealth {
+	doScreen := body.ScreenSharing != nil
+	if !doPath && !doBytes && !doHealth && !doScreen {
 		return
 	}
 
@@ -688,6 +693,14 @@ func (h *HTTPServer) recordHeartbeatSideChannel(r *http.Request, peerID uuid.UUI
 			return repo.NewPeers(q).SetNAT64EgressHealth(ctx, peerID, reported)
 		}); txErr != nil {
 			slog.Warn("set nat64 egress health", "peer_id", peerID, "err", txErr)
+		}
+	}
+	if doScreen {
+		sharing := *body.ScreenSharing
+		if txErr := db.WithTenant(ctx, h.pool, tenantID, func(q db.Querier) error {
+			return repo.NewPeers(q).SetScreenSharing(ctx, peerID, sharing)
+		}); txErr != nil {
+			slog.Warn("set screen sharing", "peer_id", peerID, "err", txErr)
 		}
 	}
 }

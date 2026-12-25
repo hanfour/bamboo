@@ -102,6 +102,10 @@
     }
   },
   "peers": {
+    "screen": {
+      "open": "螢幕",
+      "hint": "在新分頁開啟這台裝置的螢幕。你的電腦必須在 mesh 內；連線是裝置對裝置。"
+    },
     "title": "節點",
     "subtitle": "你網路內的所有裝置與其 MagicDNS 名稱。",
     "addPeer": "新增節點",

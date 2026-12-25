@@ -84,6 +84,7 @@ type ApiPeer = {
   approvedAt?: string;
   connectionPath?: 'direct' | 'relay' | 'unknown' | null;
   connectionPathAt?: string;
+  screenSharing?: boolean;
   connectionLatencyMs?: number;
   // Issue #136 / #137 advertise fields. Optional/missing for pre-
   // #149 controller deployments; the mapper backfills to []/false.
@@ -132,6 +133,7 @@ function apiPeerToPeer(p: ApiPeer): Peer {
     connectionPath: p.connectionPath ?? undefined,
     connectionPathAt: p.connectionPathAt,
     connectionLatencyMs: p.connectionLatencyMs,
+    screenSharing: p.screenSharing ?? false,
     advertisedRoutes: p.advertisedRoutes ?? [],
     approvedRoutes: p.approvedRoutes ?? [],
     exitNodeCapable: p.exitNodeCapable ?? false,
