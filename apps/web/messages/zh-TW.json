@@ -33,7 +33,23 @@
     "title": "bamboo",
     "subtitle": "登入以管理你的網路。",
     "signInWithGoogle": "使用 Google 登入",
-    "selfHosted": "自架版本請於 CLI 使用 pre-auth key。"
+    "selfHosted": "自架版本請於 CLI 使用 pre-auth key。",
+    "headline": "把你的裝置放進同一個私有網路，並從任何地方看到它們的螢幕。",
+    "lead": "bamboo 用 WireGuard 讓電腦、伺服器和手機彼此直接連線，不論它們在哪裡。",
+    "points": {
+      "direct": {
+        "title": "直接、加密的連線",
+        "desc": "裝置彼此對連，不經過伺服器；只有在無法直連時才由 relay 轉送。"
+      },
+      "screens": {
+        "title": "內建遠端桌面",
+        "desc": "在瀏覽器裡開啟任何裝置的螢幕，含剪貼簿、檔案與聲音。"
+      },
+      "control": {
+        "title": "誰能連到什麼，由你決定",
+        "desc": "核准裝置、撰寫存取規則、轉送整個子網路、指定出口節點。"
+      }
+    }
   },
   "login": {
     "title": "登入 bamboo"
@@ -192,6 +208,9 @@
       "days": "{count} 天",
       "less": "少",
       "more": "多"
+    },
+    "busiest": {
+      "title": "流量最多的裝置"
     }
   },
   "peers": {
@@ -251,7 +270,7 @@
     },
     "search": "搜尋主機名稱或標籤",
     "columns": {
-      "hostname": "主機名稱",
+      "hostname": "裝置",
       "dnsName": "DNS 名稱",
       "ip": "IP",
       "owner": "擁有者",
@@ -260,7 +279,9 @@
       "clientVersion": "用戶端版本",
       "status": "狀態",
       "lastSeen": "最後上線",
-      "actions": "操作"
+      "actions": "操作",
+      "connection": "連線",
+      "role": "角色"
     },
     "rowMenu": {
       "aria": "節點操作",
@@ -422,6 +443,14 @@
       "online": "在線",
       "offline": "離線",
       "search": "搜尋節點"
+    },
+    "path": {
+      "direct": "直連",
+      "relay": "經 relay"
+    },
+    "role": {
+      "exitNode": "出口節點",
+      "subnet": "{count} 個子網路"
     }
   },
   "preAuthKeys": {
@@ -813,9 +842,28 @@
     "empty": "尚無公開服務。",
     "errorPrefix": "錯誤：",
     "generatedRule": "系統產生的 ACL 規則，不能在政策編輯器修改",
-    "columns": { "label": "名稱", "url": "網址", "peer": "節點", "port": "埠號", "state": "狀態", "actions": "操作" },
-    "state": { "pending": "待核准", "approved": "已核准，未啟用", "live": "上線中", "peerPending": "節點未核准" },
-    "actions": { "approve": "核准", "enable": "啟用", "disable": "停用", "delete": "刪除", "confirmDelete": "確認刪除", "cancel": "取消" },
+    "columns": {
+      "label": "名稱",
+      "url": "網址",
+      "peer": "節點",
+      "port": "埠號",
+      "state": "狀態",
+      "actions": "操作"
+    },
+    "state": {
+      "pending": "待核准",
+      "approved": "已核准，未啟用",
+      "live": "上線中",
+      "peerPending": "節點未核准"
+    },
+    "actions": {
+      "approve": "核准",
+      "enable": "啟用",
+      "disable": "停用",
+      "delete": "刪除",
+      "confirmDelete": "確認刪除",
+      "cancel": "取消"
+    },
     "form": {
       "openButton": "新增服務",
       "cancel": "取消",

@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import type { Peer } from '@/lib/types';
 import { PeerRowMenu } from './PeerRowMenu';
+import { effectiveRoutes } from '@/lib/networkSummary';
 
 type Props = {
  peers: Peer[];
@@ -49,15 +50,15 @@ export function PeerTable({ peers, latestClientVersion, selectedId, onSelect }: 
  // padding. min-w-[860px] keeps columns at readable widths;
  // pinching/scrolling the table beats fortune-cookie wrapping.
  <div className="-mx-6 overflow-x-auto px-6 sm:mx-0 sm:px-0">
- <table className="w-full min-w-[860px] text-[13px]">
+ <table className="w-full min-w-[920px] text-[13px]">
  <thead className="border-b border-[#777]/20 text-left text-xs font-medium text-quiet">
  <tr>
  <th className="px-3 py-3 font-medium">{t('columns.hostname')}</th>
- <th className="px-3 py-3 font-medium">{t('columns.dnsName')}</th>
  <th className="px-3 py-3 font-medium">{t('columns.ip')}</th>
+ <th className="px-3 py-3 font-medium">{t('columns.connection')}</th>
+ <th className="px-3 py-3 font-medium">{t('columns.role')}</th>
  <th className="px-3 py-3 font-medium">{t('columns.owner')}</th>
  <th className="px-3 py-3 font-medium">{t('columns.tags')}</th>
- <th className="px-3 py-3 font-medium">{t('columns.os')}</th>
  <th className="hidden px-3 py-3 font-medium lg:table-cell">
  {t('columns.clientVersion')}
  </th>
@@ -94,13 +95,16 @@ export function PeerTable({ peers, latestClientVersion, selectedId, onSelect }: 
  {/* A name has a limit here: a long one is cut with "…" (the
  whole name is in the title and in the drawer) so it cannot
  push Status and the row menu off the screen. */}
- <span className="max-w-[8rem] truncate" title={p.hostname}>
+ <span className="min-w-0">
+ <span className="block max-w-[11rem] truncate" title={p.hostname}>
  {p.hostname}
  </span>
- </span>
- </td>
- <td className="px-3 py-3 align-middle">
+ {/* The name other devices type to reach it, under the name
+ people call it — one column instead of two that mostly
+ repeat each other. */}
  <DnsNameCell name={p.peerDnsName} />
+ </span>
+ </span>
  </td>
  <td className="px-3 py-3 align-middle">
  <AddressCell
@@ -110,6 +114,15 @@ export function PeerTable({ peers, latestClientVersion, selectedId, onSelect }: 
  e.stopPropagation();
  setExpandedId((curr) => (curr === p.id ? null : p.id));
  }}
+ />
+ </td>
+ <td className="px-3 py-3 align-middle">
+ <ConnectionCell peer={p} direct={t('path.direct')} relay={t('path.relay')} />
+ </td>
+ <td className="px-3 py-3 align-middle">
+ <RoleCell
+ peer={p}
+ labels={{ exit: t('role.exitNode'), subnet: (count) => t('role.subnet', { count }) }}
  />
  </td>
  <td className="px-3 py-3 align-middle text-xs">
@@ -135,7 +148,6 @@ export function PeerTable({ peers, latestClientVersion, selectedId, onSelect }: 
  ))}
  </div>
  </td>
- <td className="px-3 py-3 align-middle text-xs text-quiet">{p.os}</td>
  <td className="hidden px-3 py-3 align-middle lg:table-cell">
  <ClientVersionCell
  version={p.clientVersion}
@@ -144,11 +156,7 @@ export function PeerTable({ peers, latestClientVersion, selectedId, onSelect }: 
  />
  </td>
  <td className="px-3 py-3 align-middle">
- <StatusBadge
- status={p.status}
- label={t(`status.${p.status}`)}
- connectionPath={p.connectionPath}
- />
+ <StatusBadge status={p.status} label={t(`status.${p.status}`)} />
  {p.screenSharing && p.status === 'online' && (
  <ScreenLink ip={p.ip} label={t('screen.open')} hint={t('screen.hint')} />
  )}
@@ -177,11 +185,11 @@ export function PeerTable({ peers, latestClientVersion, selectedId, onSelect }: 
 // em-dash placeholder so columns stay aligned.
 function DnsNameCell({ name }: { name: string | undefined }) {
  if (!name) {
- return <span className="text-quiet">—</span>;
+ return null;
  }
  return (
  <span
- className="block max-w-[8rem] truncate whitespace-nowrap font-mono text-xs"
+ className="block max-w-[11rem] truncate whitespace-nowrap font-mono text-xs font-normal"
  title={`${name}.bamboo`}
  >
  <span className="text-bamboo-100">{name}</span>
@@ -313,44 +321,70 @@ function AddressCell({
  );
 }
 
-function StatusBadge({
- status,
- label,
- connectionPath,
-}: {
- status: Peer['status'];
- label: string;
- connectionPath?: Peer['connectionPath'];
-}) {
- // Dot + label. bamboo-400 dot for online (the brand accent reads
- // as"alive" against the warm-dark surface); softer bamboo-200/40
- // for offline; hollow ink-700 ring for admin-disabled.
+function StatusBadge({ status, label }: { status: Peer['status']; label: string }) {
  const dot = {
- online: 'bg-emerald-400',
+ online: 'bg-accent',
  offline: 'bg-bamboo-200/30',
  disabled: 'border border-bamboo-200/40 bg-transparent',
  }[status];
- // Path glyph (issue #138): only shown when the peer is online —
- // a relay/direct distinction is meaningless for an offline peer.
- // 'unknown' is rendered as no glyph to keep the row clean.
- const showPath =
- status === 'online' &&
- (connectionPath === 'direct' || connectionPath === 'relay');
  return (
- <span className="inline-flex items-center gap-2 text-xs text-bamboo-100/80">
+ <span className="inline-flex items-center gap-2 whitespace-nowrap text-xs text-bamboo-100/80">
  <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${dot}`} />
  {label}
- {showPath && (
- <span
- className="text-quiet"
- title={connectionPath === 'direct' ? 'direct (P2P)' : 'relay'}
- >
- {connectionPath === 'direct' ? '⚡' : '🔄'}
  </span>
+ );
+}
+
+// ConnectionCell says how the device reaches the others and how long a
+// round trip takes: the two things that decide whether the network
+// feels fast. A direct path is the normal case and reads quietly; a
+// relayed one is marked, because it is the one to look into.
+function ConnectionCell({ peer, direct, relay }: { peer: Peer; direct: string; relay: string }) {
+ const known = peer.status === 'online' && (peer.connectionPath === 'direct' || peer.connectionPath === 'relay');
+ if (!known) return <span className="text-quiet">—</span>;
+ const viaRelay = peer.connectionPath === 'relay';
+ return (
+ <span className="block whitespace-nowrap text-xs">
+ <span className={`inline-flex items-center gap-1.5 ${viaRelay ? 'text-warn' : 'text-bamboo-100'}`}>
+ <svg viewBox="0 0 16 8" className="h-2 w-4" aria-hidden>
+ <line x1="1" y1="4" x2="15" y2="4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeDasharray={viaRelay ? '3 3' : undefined} />
+ </svg>
+ {viaRelay ? relay : direct}
+ </span>
+ {typeof peer.connectionLatencyMs === 'number' && (
+ <span className="mt-0.5 block font-mono tabular-nums text-quiet">{peer.connectionLatencyMs} ms</span>
  )}
  </span>
  );
 }
+
+// RoleCell lists what the device does for the others. Only what is in
+// effect: a route counts once it is advertised and approved, an exit
+// node once approved — what merely waits is in the drawer. A shared
+// screen is not listed here: its link sits beside the status.
+function RoleCell({
+ peer,
+ labels,
+}: {
+ peer: Peer;
+ labels: { exit: string; subnet: (count: number) => string };
+}) {
+ const routes = effectiveRoutes(peer);
+ const roles: { key: string; label: string; title?: string }[] = [];
+ if (peer.exitNodeApproved) roles.push({ key: 'exit', label: labels.exit });
+ if (routes.length > 0) roles.push({ key: 'subnet', label: labels.subnet(routes.length), title: routes.join(', ') });
+ if (roles.length === 0) return <span className="text-quiet">—</span>;
+ return (
+ <span className="flex flex-wrap gap-1.5">
+ {roles.map((r) => (
+ <span key={r.key} title={r.title} className="whitespace-nowrap rounded-md bg-ink-800 px-1.5 py-0.5 text-xs text-bamboo-100">
+ {r.label}
+ </span>
+ ))}
+ </span>
+ );
+}
+
 
 // ScreenLink opens the viewer the device itself serves on its mesh
 // address. The session runs browser to device inside the mesh, so
@@ -392,6 +426,8 @@ function formatRelative(iso: string): string {
 
 // OsTile is the rounded icon square before a hostname, as on the Cursor
 // plugins table. The glyph hints at the operating system.
+const OS_NAMES: Record<string, string> = { darwin: 'macOS', windows: 'Windows', linux: 'Linux', ios: 'iOS', android: 'Android' };
+
 function OsTile({ os }: { os: string }) {
  const kind = os.toLowerCase();
  const common = {
@@ -405,7 +441,21 @@ function OsTile({ os }: { os: string }) {
  'aria-hidden': true,
  } as const;
  let glyph;
- if (kind === 'darwin' || kind === 'windows') {
+ if (kind === 'ios' || kind === 'android') {
+ glyph = (
+ <svg {...common}>
+ <rect x="7" y="2.5" width="10" height="19" rx="2.5" />
+ <path d="M11 18.5h2" />
+ </svg>
+ );
+ } else if (kind === 'darwin') {
+ glyph = (
+ <svg {...common}>
+ <path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9H4z" />
+ <path d="M2 18.5h20" />
+ </svg>
+ );
+ } else if (kind === 'windows') {
  glyph = (
  <svg {...common}>
  <rect x="3" y="4" width="18" height="12" rx="2" />
@@ -428,8 +478,9 @@ function OsTile({ os }: { os: string }) {
  );
  }
  return (
- <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-ink-800 text-bamboo-100">
+ <span title={OS_NAMES[kind] ?? os} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-ink-800 text-bamboo-100">
  {glyph}
+ <span className="sr-only">{OS_NAMES[kind] ?? os}</span>
  </span>
  );
 }

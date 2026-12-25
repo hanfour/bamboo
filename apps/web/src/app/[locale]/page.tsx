@@ -124,6 +124,7 @@ function Dashboard({
  )}
  </div>
 
+ <div className="flex min-w-0 flex-col gap-4">
  <div className="rounded-2xl bg-ink-900 p-6">
  <CardHead label={t('attention.title')} />
  {s.attention.length === 0 ? (
@@ -148,6 +149,27 @@ function Dashboard({
  </li>
  ))}
  </ul>
+ )}
+ </div>
+ {s.busiest.length > 0 && (
+ <div className="flex-1 rounded-2xl bg-ink-900 p-6">
+ <CardHead label={t('busiest.title')} />
+ <ol className="mt-3 space-y-3">
+ {s.busiest.map((b) => (
+ <li key={b.id}>
+ <Link href={{ pathname: '/peers', query: { selected: b.id } }} className="group block">
+ <span className="flex items-baseline justify-between gap-3 text-sm">
+ <span className="truncate text-bamboo-50 group-hover:underline group-hover:underline-offset-4">{b.hostname}</span>
+ <span className="shrink-0 font-mono text-xs tabular-nums text-quiet">{formatBytes(b.bytes)}</span>
+ </span>
+ <span aria-hidden className="mt-1.5 block h-1 overflow-hidden rounded-full bg-[#777]/20">
+ <span className="block h-full rounded-full bg-accent" style={{ width: `${Math.max(2, Math.round((b.bytes / s.busiest[0].bytes) * 100))}%` }} />
+ </span>
+ </Link>
+ </li>
+ ))}
+ </ol>
+ </div>
  )}
  </div>
  </section>

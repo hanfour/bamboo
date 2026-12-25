@@ -113,6 +113,11 @@ describe('summarize', () => {
   it('has nothing to say about a healthy network', () => {
     expect(summarize([peer({ connectionPath: 'direct' })], [{ enabled: true, lastHealthStatus: 'healthy' }], 0).attention).toEqual([]);
   });
+
+  it('ranks the devices that moved the most data and leaves out the idle', () => {
+    const s = summarize([peer({ hostname: 'a', rxBytes: 5 }), peer({ hostname: 'b', rxBytes: 5, txBytes: 20 }), peer({ hostname: 'c' })], [], 0);
+    expect(s.busiest.map((b) => [b.hostname, b.bytes])).toEqual([['b', 25], ['a', 5]]);
+  });
 });
 
 describe('meshLayout', () => {

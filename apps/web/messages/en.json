@@ -33,7 +33,23 @@
     "title": "bamboo",
     "subtitle": "Sign in to manage your mesh.",
     "signInWithGoogle": "Continue with Google",
-    "selfHosted": "Running self-hosted? Use a pre-auth key in the CLI."
+    "selfHosted": "Running self-hosted? Use a pre-auth key in the CLI.",
+    "headline": "Your devices on one private network — and their screens, from anywhere.",
+    "lead": "bamboo connects computers, servers and phones directly to each other over WireGuard, wherever they are.",
+    "points": {
+      "direct": {
+        "title": "Direct, encrypted connections",
+        "desc": "Devices talk to each other, not through a server. A relay steps in only when no direct path exists."
+      },
+      "screens": {
+        "title": "Remote desktop built in",
+        "desc": "Open any device’s screen in the browser, with clipboard, files and sound."
+      },
+      "control": {
+        "title": "You decide who reaches what",
+        "desc": "Approve devices, write access rules, route whole subnets and choose exit nodes."
+      }
+    }
   },
   "login": {
     "title": "Sign in to bamboo"
@@ -192,6 +208,9 @@
       "days": "{count, plural, one {# day} other {# days}}",
       "less": "Less",
       "more": "More"
+    },
+    "busiest": {
+      "title": "Busiest devices"
     }
   },
   "peers": {
@@ -251,7 +270,7 @@
     },
     "search": "Search hostname or tag",
     "columns": {
-      "hostname": "Hostname",
+      "hostname": "Device",
       "dnsName": "DNS name",
       "ip": "IP",
       "owner": "Owner",
@@ -260,7 +279,9 @@
       "clientVersion": "Client ver",
       "status": "Status",
       "lastSeen": "Last seen",
-      "actions": "Actions"
+      "actions": "Actions",
+      "connection": "Connection",
+      "role": "Role"
     },
     "rowMenu": {
       "aria": "Peer actions",
@@ -422,6 +443,14 @@
       "online": "Online",
       "offline": "Offline",
       "search": "Search peers"
+    },
+    "path": {
+      "direct": "Direct",
+      "relay": "Via relay"
+    },
+    "role": {
+      "exitNode": "Exit node",
+      "subnet": "{count, plural, one {# subnet} other {# subnets}}"
     }
   },
   "preAuthKeys": {
@@ -813,9 +842,28 @@
     "empty": "No public services yet.",
     "errorPrefix": "Error:",
     "generatedRule": "Generated ACL rule, not editable in the policy editor",
-    "columns": { "label": "Label", "url": "URL", "peer": "Peer", "port": "Port", "state": "State", "actions": "Actions" },
-    "state": { "pending": "Pending approval", "approved": "Approved, disabled", "live": "Live", "peerPending": "Peer not approved" },
-    "actions": { "approve": "Approve", "enable": "Enable", "disable": "Disable", "delete": "Delete", "confirmDelete": "Confirm delete", "cancel": "Cancel" },
+    "columns": {
+      "label": "Label",
+      "url": "URL",
+      "peer": "Peer",
+      "port": "Port",
+      "state": "State",
+      "actions": "Actions"
+    },
+    "state": {
+      "pending": "Pending approval",
+      "approved": "Approved, disabled",
+      "live": "Live",
+      "peerPending": "Peer not approved"
+    },
+    "actions": {
+      "approve": "Approve",
+      "enable": "Enable",
+      "disable": "Disable",
+      "delete": "Delete",
+      "confirmDelete": "Confirm delete",
+      "cancel": "Cancel"
+    },
     "form": {
       "openButton": "Add service",
       "cancel": "Cancel",

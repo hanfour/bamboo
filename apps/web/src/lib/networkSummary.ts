@@ -27,6 +27,8 @@ export type NetworkSummary = {
   // Median over online devices that reported one; null when none did.
   latencyMs: number | null;
   traffic: { rx: number; tx: number };
+  // The devices that moved the most data, largest first; none that moved nothing.
+  busiest: { id: string; hostname: string; bytes: number }[];
   // A route is in effect when it is advertised and approved.
   routes: { inEffect: number; awaiting: number; routers: number };
   exitNodes: { approved: number; awaiting: number; inUseBy: number };
@@ -99,6 +101,11 @@ export function summarize(peers: readonly Peer[], relays: readonly RelayLike[], 
       rx: members.reduce((n, p) => n + (p.rxBytes || 0), 0),
       tx: members.reduce((n, p) => n + (p.txBytes || 0), 0),
     },
+    busiest: members
+      .map((p) => ({ id: p.id, hostname: p.hostname, bytes: (p.rxBytes || 0) + (p.txBytes || 0) }))
+      .filter((b) => b.bytes > 0)
+      .sort((a, b) => b.bytes - a.bytes || a.hostname.localeCompare(b.hostname))
+      .slice(0, 5),
     routes: {
       inEffect: members.reduce((n, p) => n + effectiveRoutes(p).length, 0),
       awaiting: withRoutesAwaiting.reduce((n, p) => n + awaitingRoutes(p).length, 0),
