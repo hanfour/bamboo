@@ -5,12 +5,20 @@
 import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useCopy } from '@/hooks/useCopy';
-import { QRCodeSVG } from 'qrcode.react';
+import dynamic from 'next/dynamic';
 import { mintPreAuthKeyAction } from '@/lib/actions';
 import { parseTagList } from '@/lib/tags';
 import { agentPrompt, installCommand } from '@/lib/install';
 import { useDialogA11y } from '@/hooks/useDialogA11y';
 import { useSecretDialog } from '@/hooks/useSecretDialog';
+
+// The QR code is drawn only after a key has been created, so its
+// library is fetched then and not with the devices page. The box keeps
+// the code's size meanwhile, so nothing moves when it arrives.
+const QRCodeSVG = dynamic(() => import('qrcode.react').then((m) => m.QRCodeSVG), {
+ ssr: false,
+ loading: () => <div aria-hidden style={{ width: 180, height: 180 }} />,
+});
 
 // NewPeerButton wraps the /peers header's"新增節點" button with a
 // modal that mints a pre-auth key and shows the connect info once.

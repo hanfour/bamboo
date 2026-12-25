@@ -1050,7 +1050,7 @@ function ConnectionTimeline({ events }: { events: PeerConnectionEvent[] }) {
  <span className="text-xs text-bamboo-200/50">{e.rttMs}ms</span>
  ) : null}
  </span>
- <span className="shrink-0 text-xs text-bamboo-200/60">
+ <span suppressHydrationWarning className="shrink-0 text-xs text-bamboo-200/60">
  {formatRelative(e.occurredAt)}
  </span>
  </li>
@@ -1106,7 +1106,7 @@ function Timeline({ events }: { events: PeerEvent[] }) {
  <span className="font-medium text-bamboo-50">
  {actionLabel(t, e.action)}
  </span>
- <span className="shrink-0 text-xs text-bamboo-200/60">
+ <span suppressHydrationWarning className="shrink-0 text-xs text-bamboo-200/60">
  {formatRelative(e.occurredAt)}
  </span>
  </div>

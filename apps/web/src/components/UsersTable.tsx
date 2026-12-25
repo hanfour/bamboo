@@ -70,7 +70,7 @@ export function UsersTable({
  <td className="px-4 py-3 text-xs text-bamboo-200/60">
  {formatDate(u.createdAt)}
  </td>
- <td className="px-4 py-3 text-xs text-bamboo-200/60">
+ <td suppressHydrationWarning className="px-4 py-3 text-xs text-bamboo-200/60">
  {formatRelative(u.updatedAt)}
  </td>
  {meIsAdmin && (

@@ -229,7 +229,9 @@ function TokenPanel({ list, peers, onError }: { list: IngressList; peers: Peer[]
     <section className="space-y-3 rounded-2xl bg-ink-900 p-4">
       <h2 className="text-[15px] font-medium text-bamboo-50">{t('title')}</h2>
       <p className="text-[13px] text-bamboo-200/60">{t('description')}</p>
-      <p className="text-xs text-bamboo-200/70">
+      {/* The expiry is formatted in the reader's time zone, which the
+          server does not know. */}
+      <p suppressHydrationWarning className="text-xs text-bamboo-200/70">
         {list.token ? `${t('current')} ${current} · ${t('expires')} ${formatIngressExpiry(list.token.expiresAt, locale)}` : t('none')}
       </p>
       {peers.length === 0 ? (

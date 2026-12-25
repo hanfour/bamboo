@@ -23,7 +23,7 @@ export function ActivityFeed({ events }: { events: ActivityEvent[] }) {
  <span className="font-medium text-bamboo-50">
  {actionLabel(t, e.action)}
  </span>
- <span className="shrink-0 text-xs text-bamboo-200/50">
+ <span suppressHydrationWarning className="shrink-0 text-xs text-bamboo-200/50">
  {formatRelative(e.occurredAt)}
  </span>
  </div>

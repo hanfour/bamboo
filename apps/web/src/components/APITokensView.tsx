@@ -244,7 +244,7 @@ function TokenRow({ token, onError }: { token: APIToken; onError: (msg: string |
           {token.description && (
             <p className="text-xs text-bamboo-200/70">{token.description}</p>
           )}
-          <p className="text-xs text-bamboo-200/50">
+          <p suppressHydrationWarning className="text-xs text-bamboo-200/50">
             {t('row.created', { when: formatRelative(token.createdAt) })}
             {token.lastUsedAt && ` · ${t('row.lastUsed', { when: formatRelative(token.lastUsedAt) })}`}
             {token.expiresAt && ` · ${t('row.expires', { when: formatRelative(token.expiresAt) })}`}

@@ -148,7 +148,10 @@ export function PeerTable({ peers, latestClientVersion, selectedId, onSelect }: 
  <ScreenLink ip={p.ip} label={t('screen.open')} hint={t('screen.hint')} />
  )}
  </td>
- <td className="px-3 py-3 align-middle text-xs text-bamboo-200/60">
+ {/* "12s ago" on the server is "13s ago" in the browser. Without
+ this React treats the difference as a failed hydration and
+ renders the whole page again on the client. */}
+ <td suppressHydrationWarning className="px-3 py-3 align-middle text-xs text-bamboo-200/60">
  {p.lastSeenAt ? formatRelative(p.lastSeenAt) : '—'}
  </td>
  <td className="px-3 py-3 text-right align-middle">

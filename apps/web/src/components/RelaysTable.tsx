@@ -113,6 +113,7 @@ function RelayRow({ relay }: { relay: Relay }) {
             dateTime={relay.lastHealthCheckAt}
             title={relay.lastHealthCheckAt}
             className="text-xs text-bamboo-200/70"
+            suppressHydrationWarning
           >
             {formatRelative(relay.lastHealthCheckAt)}
           </time>
