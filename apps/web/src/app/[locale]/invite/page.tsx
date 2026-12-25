@@ -44,7 +44,7 @@ function InviteCard({ token }: { token: string }) {
  <div className="mx-auto max-w-xl space-y-6">
  <header className="space-y-2">
  <h1 className="text-2xl font-medium tracking-tight text-bamboo-50">{t("title")}</h1>
- <p className="text-sm leading-relaxed text-bamboo-200/70">
+ <p className="text-sm leading-relaxed text-quiet">
  {t('subtitle')}
  </p>
  </header>
@@ -58,7 +58,7 @@ function InviteCard({ token }: { token: string }) {
  </a>
  </div>
 
- <ul className="space-y-2 text-xs text-bamboo-200/60">
+ <ul className="space-y-2 text-xs text-quiet">
  <li>• {t('emailHint')}</li>
  <li>• {t('expiryHint')}</li>
  </ul>
@@ -74,7 +74,7 @@ function MissingTokenCard() {
  <div className="flex items-start gap-3">
  <span
  aria-hidden
- className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center text-bamboo-200/60"
+ className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center text-quiet"
  >
  <svg
  viewBox="0 0 24 24"
@@ -94,7 +94,7 @@ function MissingTokenCard() {
  <h2 className="text-base font-semibold tracking-tight text-bamboo-50">
  {t('title')}
  </h2>
- <p className="text-[13px] text-bamboo-200/60">{t('body')}</p>
+ <p className="text-[13px] text-quiet">{t('body')}</p>
  </div>
  </div>
  </div>

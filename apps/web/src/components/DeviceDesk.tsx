@@ -159,7 +159,7 @@ export function DeviceDesk({
 
       {mesh && (
         <div>
-          <p className="mb-1 text-xs text-bamboo-200/70">{t('mesh')}</p>
+          <p className="mb-1 text-xs text-quiet">{t('mesh')}</p>
           <code className="block break-all rounded-lg px-2 py-1 font-mono text-xs text-bamboo-100 bg-ink-900">
             {mesh}
           </code>
@@ -191,7 +191,7 @@ export function DeviceDesk({
       </form>
 
       <div className="space-y-2">
-        <p className="text-xs text-bamboo-200/70">{t('fileCap')}</p>
+        <p className="text-xs text-quiet">{t('fileCap')}</p>
         <input
           aria-label={t('path')}
           className={fieldClass}

@@ -22,7 +22,7 @@ export function InvitationsTable({ invitations }: { invitations: Invitation[] })
  const t = useTranslations('users.invitations');
  if (invitations.length === 0) {
  return (
- <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-bamboo-200/60">
+ <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-quiet">
  {t('empty')}
  </p>
  );
@@ -30,7 +30,7 @@ export function InvitationsTable({ invitations }: { invitations: Invitation[] })
  return (
  <div className="overflow-x-auto">
  <table className="w-full text-[13px]">
- <thead className="border-b border-[#777]/20 text-left text-xs font-medium text-bamboo-200/50">
+ <thead className="border-b border-[#777]/20 text-left text-xs font-medium text-quiet">
  <tr>
  <th className="px-4 py-3 font-medium">{t('columns.email')}</th>
  <th className="px-4 py-3 font-medium">{t('columns.role')}</th>
@@ -58,30 +58,30 @@ function InvitationRow({ inv }: { inv: Invitation }) {
  return (
  <tr className="text-bamboo-100">
  <td className="px-4 py-3 align-top text-bamboo-50">{inv.email}</td>
- <td className="px-4 py-3 align-top text-xs text-bamboo-200/60">
+ <td className="px-4 py-3 align-top text-xs text-quiet">
  {tRole(inv.isAdmin ? 'admin' : 'member')}
  </td>
  <td className="px-4 py-3 align-top">
  <StatusBadge status={status} />
  </td>
- <td className="px-4 py-3 align-top text-xs text-bamboo-200/60">
+ <td className="px-4 py-3 align-top text-xs text-quiet">
  {inv.invitedBy ? (
  <span className="font-mono">{inv.invitedBy.slice(0, 8)}</span>
  ) : (
  '—'
  )}
  </td>
- <td className="px-4 py-3 align-top text-xs text-bamboo-200/60">
+ <td className="px-4 py-3 align-top text-xs text-quiet">
  {formatTimestamp(inv.createdAt)}
  </td>
- <td className="px-4 py-3 align-top text-xs text-bamboo-200/60">
+ <td className="px-4 py-3 align-top text-xs text-quiet">
  {formatTimestamp(inv.expiresAt)}
  </td>
  <td className="px-4 py-3 align-top text-right">
  {status === 'pending' ? (
  <RevokeButton id={inv.id} />
  ) : (
- <span className="text-xs text-bamboo-200/40">{tActions('noAction')}</span>
+ <span className="text-xs text-quiet">{tActions('noAction')}</span>
  )}
  </td>
  </tr>

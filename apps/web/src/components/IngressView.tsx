@@ -50,7 +50,7 @@ export function IngressView({ list, peers, isAdmin }: { list: IngressList; peers
 
 const stateTone: Record<IngressState, string> = {
   live: 'border-bamboo-300/60 text-bamboo-200',
-  approved: 'border-bamboo-200/30 text-bamboo-200/70',
+  approved: 'border-bamboo-200/30 text-quiet',
   pending: 'border-amber-500/60 text-amber-400',
   peerPending: 'border-amber-500/60 text-amber-400',
 };
@@ -61,7 +61,7 @@ function ServiceTable({ services, ...row }: { services: IngressService[] } & Row
   const t = useTranslations('ingress');
   if (services.length === 0) {
     return (
-      <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-bamboo-200/60">
+      <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-quiet">
         {t('empty')}
       </p>
     );
@@ -72,7 +72,7 @@ function ServiceTable({ services, ...row }: { services: IngressService[] } & Row
         <thead className="bg-ink-900/40">
           <tr>
             {(['label', 'url', 'peer', 'port', 'state', 'actions'] as const).map((c) => (
-              <th key={c} className="px-3 py-2 text-left text-xs font-medium text-bamboo-200/60">{t(`columns.${c}`)}</th>
+              <th key={c} className="px-3 py-2 text-left text-xs font-medium text-quiet">{t(`columns.${c}`)}</th>
             ))}
           </tr>
         </thead>
@@ -100,11 +100,11 @@ function ServiceRow({ service: s, readiness, isAdmin, onError }: { service: Ingr
     <tr>
       <td className="px-3 py-2 font-mono text-bamboo-50">{s.label}</td>
       <td className="px-3 py-2 font-mono text-xs text-bamboo-200/80">{s.url || '—'}</td>
-      <td className="px-3 py-2">{s.peerHostname} <span className="font-mono text-xs text-bamboo-200/50">{s.peerIp}</span></td>
+      <td className="px-3 py-2">{s.peerHostname} <span className="font-mono text-xs text-quiet">{s.peerIp}</span></td>
       <td className="px-3 py-2 font-mono">{s.targetPort}</td>
       <td className="px-3 py-2">
         <span className={`inline-flex rounded-full border px-2 py-0.5 text-xs font-medium ${stateTone[state]}`}>{t(`state.${state}`)}</span>
-        {s.aclRule && <div className="mt-1 font-mono text-[11px] text-bamboo-200/50" title={t('generatedRule')}>{s.aclRule}</div>}
+        {s.aclRule && <div className="mt-1 font-mono text-[11px] text-quiet" title={t('generatedRule')}>{s.aclRule}</div>}
         {s.live && readiness !== 'ready' && <p className="mt-1 text-[11px] text-amber-400">{t(`readiness.${readiness}`)}</p>}
       </td>
       <td className="space-x-2 px-3 py-2 whitespace-nowrap">
@@ -228,10 +228,10 @@ function TokenPanel({ list, peers, onError }: { list: IngressList; peers: Peer[]
   return (
     <section className="space-y-3 rounded-2xl bg-ink-900 p-4">
       <h2 className="text-[15px] font-medium text-bamboo-50">{t('title')}</h2>
-      <p className="text-[13px] text-bamboo-200/60">{t('description')}</p>
+      <p className="text-[13px] text-quiet">{t('description')}</p>
       {/* The expiry is formatted in the reader's time zone, which the
           server does not know. */}
-      <p suppressHydrationWarning className="text-xs text-bamboo-200/70">
+      <p suppressHydrationWarning className="text-xs text-quiet">
         {list.token ? `${t('current')} ${current} · ${t('expires')} ${formatIngressExpiry(list.token.expiresAt, locale)}` : t('none')}
       </p>
       {peers.length === 0 ? (
@@ -254,7 +254,7 @@ function TokenPanel({ list, peers, onError }: { list: IngressList; peers: Peer[]
         <div className="space-y-2 rounded-lg border border-bamboo-300/40 p-3">
           <p className="text-xs font-medium text-bamboo-50">{t('revealTitle')}</p>
           <code className="block break-all font-mono text-xs text-bamboo-100">{revealed}</code>
-          <p className="text-xs text-bamboo-200/60">{t('revealHint')}</p>
+          <p className="text-xs text-quiet">{t('revealHint')}</p>
           <div className="flex gap-3">
             <button type="button" onClick={() => { void copy(revealed); }} className="text-xs text-bamboo-200 underline">{t('copy')}</button>
             <button type="button" onClick={() => setRevealed(null)} className="text-xs text-bamboo-200 underline">{t('close')}</button>
@@ -272,9 +272,9 @@ const inputCls =
 function Field({ id, label, hint, children }: { id: string; label: string; hint?: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1">
-      <label htmlFor={id} className="block text-xs text-bamboo-200/70">{label}</label>
+      <label htmlFor={id} className="block text-xs text-quiet">{label}</label>
       {children}
-      {hint && <p className="text-[11px] text-bamboo-200/50">{hint}</p>}
+      {hint && <p className="text-[11px] text-quiet">{hint}</p>}
     </div>
   );
 }

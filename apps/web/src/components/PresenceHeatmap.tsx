@@ -86,7 +86,7 @@ export function PresenceHeatmap({
     <div>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="text-[13px] text-bamboo-200/60">{t('title')}</h2>
+          <h2 className="text-[13px] text-quiet">{t('title')}</h2>
           <div className="mt-2 text-3xl font-medium tabular-nums tracking-tight text-bamboo-50">
             {formatDuration(stats.totalSeconds)}
           </div>
@@ -107,7 +107,7 @@ export function PresenceHeatmap({
                 'h-8 shrink-0 rounded-full px-4 text-[13px] transition-colors',
                 selected === tab.id
                   ? 'bg-[#777]/35 text-bamboo-50'
-                  : 'text-bamboo-200/60 hover:text-bamboo-50',
+                  : 'text-quiet hover:text-bamboo-50',
               ].join(' ')}
             >
               {tab.hostname}
@@ -118,7 +118,7 @@ export function PresenceHeatmap({
 
       <div className="mt-6 overflow-x-auto">
         <div className="min-w-[640px]">
-          <div className="flex gap-[3px] pb-2 text-xs text-bamboo-200/50" aria-hidden="true">
+          <div className="flex gap-[3px] pb-2 text-xs text-quiet" aria-hidden="true">
             {monthLabels.map((label, i) => (
               <div key={i} className="relative h-4 flex-1">
                 <span className="absolute left-0 whitespace-nowrap">{label}</span>
@@ -148,13 +148,13 @@ export function PresenceHeatmap({
       <dl className="mt-6 grid grid-cols-2 gap-4 text-[13px] lg:grid-cols-4">
         {summary.map(([label, value]) => (
           <div key={label}>
-            <dt className="text-bamboo-200/60">{label}</dt>
+            <dt className="text-quiet">{label}</dt>
             <dd className="mt-1 text-bamboo-50">{value}</dd>
           </div>
         ))}
       </dl>
 
-      <div className="mt-5 flex items-center gap-1.5 text-xs text-bamboo-200/50">
+      <div className="mt-5 flex items-center gap-1.5 text-xs text-quiet">
         <span>{t('less')}</span>
         {LEVEL_CLASS.map((c, i) => (
           <span key={i} className={`h-3 w-3 rounded-[3px] ${c}`} />

@@ -186,7 +186,7 @@ function FormView({
  }}
  className="space-y-4"
  >
- <p className="text-sm text-bamboo-200/70">{t('formHint')}</p>
+ <p className="text-sm text-quiet">{t('formHint')}</p>
 
  <label className="block space-y-1 text-sm">
  <span className="text-bamboo-100">{t('descriptionLabel')}</span>
@@ -211,7 +211,7 @@ function FormView({
  className="w-full rounded border border-bamboo-200/30 bg-ink-950 px-2 py-1.5 text-sm text-bamboo-50 outline-none focus:border-bamboo-300 focus:ring-1 focus:ring-bamboo-300 dark:bg-ink-900 dark:text-bamboo-50"
  />
  </label>
- <p className="-mt-2 text-xs text-bamboo-200/60">{t('tagsHint')}</p>
+ <p className="-mt-2 text-xs text-quiet">{t('tagsHint')}</p>
 
  <label className="flex items-center gap-2 text-sm">
  <input
@@ -222,7 +222,7 @@ function FormView({
  />
  <span className="text-bamboo-100">{t('reusableLabel')}</span>
  </label>
- <p className="-mt-2 text-xs text-bamboo-200/60">{t('reusableHint')}</p>
+ <p className="-mt-2 text-xs text-quiet">{t('reusableHint')}</p>
 
  <label className="flex items-center gap-2 text-sm">
  <input
@@ -233,7 +233,7 @@ function FormView({
  />
  <span className="text-bamboo-100">{t('autoApproveLabel')}</span>
  </label>
- <p className="-mt-2 text-xs text-bamboo-200/60">{t('autoApproveHint')}</p>
+ <p className="-mt-2 text-xs text-quiet">{t('autoApproveHint')}</p>
 
  {error && (
  <div className="rounded-md border border-red-300 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:text-red-400">
@@ -300,7 +300,7 @@ function ResultView({
  {t('resultHint')}
  </p>
  {description && (
- <p className="text-xs text-bamboo-200/60">
+ <p className="text-xs text-quiet">
  {t('descriptionLabel')}: <span className="font-medium">{description}</span>
  </p>
  )}
@@ -314,18 +314,18 @@ function ResultView({
  aria-label={t('qrLabel')}
  />
  </div>
- <p className="text-center text-xs text-bamboo-200/60">{t('qrHint')}</p>
+ <p className="text-center text-xs text-quiet">{t('qrHint')}</p>
  </div>
 
  <div className="space-y-2">
  <CopyableField label={t('linuxCommand')} value={installCommand(controllerURL, secret)} mono secret />
- <p className="text-xs text-bamboo-200/60">{t('linuxHint')}</p>
+ <p className="text-xs text-quiet">{t('linuxHint')}</p>
  <CopyableField label={t('agentPrompt')} value={agentPrompt(controllerURL, secret, singleUse)} multiline />
- <p className="text-xs text-bamboo-200/60">{t('agentHint')}</p>
+ <p className="text-xs text-quiet">{t('agentHint')}</p>
  </div>
 
  <details className="space-y-2 text-sm">
- <summary className="cursor-pointer select-none text-xs uppercase tracking-wide text-bamboo-200/60 hover:text-bamboo-100 dark:text-bamboo-200/40 dark:hover:text-bamboo-100">
+ <summary className="cursor-pointer select-none text-xs uppercase tracking-wide text-quiet hover:text-bamboo-100 dark:text-quiet dark:hover:text-bamboo-100">
  {t('manualFieldsToggle')}
  </summary>
  <div className="space-y-2 pt-2">
@@ -372,7 +372,7 @@ function CopyableField({
 
  return (
  <div className="space-y-1">
- <label className="text-xs uppercase tracking-wide text-bamboo-200/60">
+ <label className="text-xs uppercase tracking-wide text-quiet">
  {label}
  </label>
  <div className="flex gap-2">

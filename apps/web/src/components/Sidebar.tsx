@@ -72,7 +72,7 @@ export function Sidebar({ footer }: { footer?: ReactNode }) {
  <nav className="min-h-0 flex-1 space-y-5 overflow-y-auto">
  {groups.map((g, i) => (
  <div key={i}>
- {g.label && <div className="px-2.5 pb-1.5 text-xs text-bamboo-200/50">{g.label}</div>}
+ {g.label && <div className="px-2.5 pb-1.5 text-xs text-quiet">{g.label}</div>}
  <ul className="space-y-0.5">
  {g.items.map((it) => {
  const active = isActive(pathname, it.href);

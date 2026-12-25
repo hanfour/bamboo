@@ -64,7 +64,7 @@ export function APITokensView({ tokens }: { tokens: APIToken[] }) {
       )}
 
       {tokens.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-bamboo-200/60">
+        <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-quiet">
           {t('empty')}
         </p>
       ) : (
@@ -190,11 +190,11 @@ function FormField({
 }) {
   return (
     <div className="space-y-1">
-      <label className="block text-xs font-medium uppercase tracking-wide text-bamboo-200/60">
+      <label className="block text-xs font-medium uppercase tracking-wide text-quiet">
         {label}
       </label>
       {children}
-      {hint && <p className="text-xs text-bamboo-200/50">{hint}</p>}
+      {hint && <p className="text-xs text-quiet">{hint}</p>}
     </div>
   );
 }
@@ -237,15 +237,15 @@ function TokenRow({ token, onError }: { token: APIToken; onError: (msg: string |
             <span className="font-medium text-bamboo-50">{token.name}</span>
             <StatusBadge status={status} />
             {token.scope === 'read-only' && (
-              <span className="rounded-sm border border-bamboo-200/30 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-bamboo-200/70">
+              <span className="rounded-sm border border-bamboo-200/30 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-quiet">
                 {t('row.readOnly')}
               </span>
             )}
           </div>
           {token.description && (
-            <p className="text-xs text-bamboo-200/70">{token.description}</p>
+            <p className="text-xs text-quiet">{token.description}</p>
           )}
-          <p suppressHydrationWarning className="text-xs text-bamboo-200/50">
+          <p suppressHydrationWarning className="text-xs text-quiet">
             {t('row.created', { when: formatRelative(token.createdAt) })}
             {token.lastUsedAt && ` · ${t('row.lastUsed', { when: formatRelative(token.lastUsedAt) })}`}
             {token.expiresAt && ` · ${t('row.expires', { when: formatRelative(token.expiresAt) })}`}
@@ -277,7 +277,7 @@ function TokenRow({ token, onError }: { token: APIToken; onError: (msg: string |
                 type="button"
                 onClick={() => setConfirmDelete(true)}
                 disabled={pending}
-                className="rounded-full bg-[#777]/20 px-2.5 py-1 text-xs text-bamboo-200/70 transition-colors hover:bg-red-500/15 hover:text-red-400 disabled:opacity-50"
+                className="rounded-full bg-[#777]/20 px-2.5 py-1 text-xs text-quiet transition-colors hover:bg-red-500/15 hover:text-red-400 disabled:opacity-50"
               >
                 {t('actions.revoke')}
               </button>
@@ -293,9 +293,9 @@ function StatusBadge({ status }: { status: TokenStatus }) {
   const styles: Record<TokenStatus, string> = {
     active:
       'border-emerald-700/40 bg-emerald-900/20 text-emerald-300',
-    pending: 'border-bamboo-200/30 text-bamboo-200/60',
+    pending: 'border-bamboo-200/30 text-quiet',
     expired: 'border-amber-700/40 bg-amber-900/20 text-amber-300',
-    revoked: 'border-ink-700 bg-ink-800 text-bamboo-200/60',
+    revoked: 'border-ink-700 bg-ink-800 text-quiet',
   };
   return (
     <span
@@ -355,15 +355,15 @@ function TokenRevealModal({ minted, onClose }: { minted: MintedToken; onClose: (
         <h2 id="api-token-secret-title" className="text-lg font-medium text-bamboo-50">
           {t('title')}
         </h2>
-        <p className="text-sm text-bamboo-200/70">{t('description')}</p>
+        <p className="text-sm text-quiet">{t('description')}</p>
         <div className="space-y-1">
-          <label className="block text-xs font-medium uppercase tracking-wide text-bamboo-200/60">
+          <label className="block text-xs font-medium uppercase tracking-wide text-quiet">
             {t('nameLabel')}
           </label>
           <p className="text-sm text-bamboo-100">{minted.name}</p>
         </div>
         <div className="space-y-1">
-          <label className="block text-xs font-medium uppercase tracking-wide text-bamboo-200/60">
+          <label className="block text-xs font-medium uppercase tracking-wide text-quiet">
             {t('tokenLabel')}
           </label>
           <code className="block break-all rounded border border-amber-900/50 bg-amber-900/20 px-2 py-1.5 font-mono text-xs text-amber-100">
@@ -371,7 +371,7 @@ function TokenRevealModal({ minted, onClose }: { minted: MintedToken; onClose: (
           </code>
           <p className="text-xs text-amber-300/80">{t('warning')}</p>
         </div>
-        <div className="rounded-lg p-3 text-xs text-bamboo-200/70 bg-ink-900">
+        <div className="rounded-lg p-3 text-xs text-quiet bg-ink-900">
           <p className="mb-1 font-medium text-bamboo-100">{t('usageLabel')}</p>
           <code className="block break-all font-mono text-[11px] text-bamboo-100">
             curl -H &quot;Authorization: Bearer {minted.token}&quot; …

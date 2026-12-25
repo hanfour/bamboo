@@ -6,6 +6,9 @@ import { FetchErrorState } from '@/components/FetchErrorState';
 import { fetchMe } from '@/lib/api';
 import { AuditExportCard } from './AuditExportCard';
 import { controllerPublicUrl } from '@/lib/publicUrl';
+import { pageTitle } from '@/lib/pageTitle';
+
+export const generateMetadata = () => pageTitle('settings');
 
 // Settings is the home for tenant + account configuration. P0-3
 // skeleton — shows tenant ID / slug, account email + role, and a
@@ -60,7 +63,7 @@ function SettingsView({
  <div className="space-y-8">
  <header className="space-y-1.5">
  <h1 className="text-2xl font-medium tracking-tight text-bamboo-50">{t('title')}</h1>
- <p className="text-[13px] text-bamboo-200/60">{t('subtitle')}</p>
+ <p className="text-[13px] text-quiet">{t('subtitle')}</p>
  </header>
 
  <section className="grid gap-4 lg:grid-cols-2">
@@ -123,7 +126,7 @@ function PreAuthKeysCard() {
  >
  <div className="min-w-0">
  <h3 className="text-[15px] font-medium text-bamboo-50">{t('title')}</h3>
- <p className="mt-1.5 text-[13px] leading-5 text-bamboo-200/60">{t('description')}</p>
+ <p className="mt-1.5 text-[13px] leading-5 text-quiet">{t('description')}</p>
  <p className="mt-3 text-xs font-medium text-bamboo-200/80 group-hover:text-bamboo-50">
  {t('link')} →
  </p>
@@ -141,7 +144,7 @@ function WebhooksCard() {
  >
  <div className="min-w-0">
  <h3 className="text-[15px] font-medium text-bamboo-50">{t('title')}</h3>
- <p className="mt-1.5 text-[13px] leading-5 text-bamboo-200/60">{t('description')}</p>
+ <p className="mt-1.5 text-[13px] leading-5 text-quiet">{t('description')}</p>
  <p className="mt-3 text-xs font-medium text-bamboo-200/80 group-hover:text-bamboo-50">
  {t('link')} →
  </p>
@@ -159,7 +162,7 @@ function RelaysCard() {
  >
  <div className="min-w-0">
  <h3 className="text-[15px] font-medium text-bamboo-50">{t('title')}</h3>
- <p className="mt-1.5 text-[13px] leading-5 text-bamboo-200/60">{t('description')}</p>
+ <p className="mt-1.5 text-[13px] leading-5 text-quiet">{t('description')}</p>
  <p className="mt-3 text-xs font-medium text-bamboo-200/80 group-hover:text-bamboo-50">
  {t('link')} →
  </p>
@@ -177,7 +180,7 @@ function IngressCard() {
  >
  <div className="min-w-0">
  <h3 className="text-[15px] font-medium text-bamboo-50">{t('title')}</h3>
- <p className="mt-1.5 text-[13px] leading-5 text-bamboo-200/60">{t('description')}</p>
+ <p className="mt-1.5 text-[13px] leading-5 text-quiet">{t('description')}</p>
  <p className="mt-3 text-xs font-medium text-bamboo-200/80 group-hover:text-bamboo-50">
  {t('link')} →
  </p>
@@ -195,7 +198,7 @@ function APITokensCard() {
  >
  <div className="min-w-0">
  <h3 className="text-[15px] font-medium text-bamboo-50">{t('title')}</h3>
- <p className="mt-1.5 text-[13px] leading-5 text-bamboo-200/60">{t('description')}</p>
+ <p className="mt-1.5 text-[13px] leading-5 text-quiet">{t('description')}</p>
  <p className="mt-3 text-xs font-medium text-bamboo-200/80 group-hover:text-bamboo-50">
  {t('link')} →
  </p>
@@ -234,7 +237,7 @@ function SessionCard({
  ) : null}
  {Number.isFinite(expiresMs) ? (
  expiresMs > now ? (
- <p className="text-bamboo-200/70">
+ <p className="text-quiet">
  {t('expiresIn', { value: formatDuration(expiresMs - now) })}
  </p>
  ) : (
@@ -281,7 +284,7 @@ function formatDuration(ms: number): string {
 function InfoCard({ title, children }: { title: string; children: React.ReactNode }) {
  return (
  <div className="space-y-4 rounded-2xl bg-ink-900 p-5">
- <h2 className="text-[13px] text-bamboo-200/60">{title}</h2>
+ <h2 className="text-[13px] text-quiet">{title}</h2>
  <div className="space-y-3">{children}</div>
  </div>
  );
@@ -298,7 +301,7 @@ function Field({
 }) {
  return (
  <div className="grid grid-cols-[7rem_1fr] gap-3 text-[13px]">
- <dt className="text-bamboo-200/60">{label}</dt>
+ <dt className="text-quiet">{label}</dt>
  <dd
  className={`min-w-0 break-words text-bamboo-50 ${
  mono ? 'font-mono text-xs' : ''

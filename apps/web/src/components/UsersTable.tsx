@@ -33,7 +33,7 @@ export function UsersTable({
  return (
  <div className="overflow-x-auto">
  <table className="w-full text-[13px]">
- <thead className="border-b border-[#777]/20 text-left text-xs font-medium text-bamboo-200/50">
+ <thead className="border-b border-[#777]/20 text-left text-xs font-medium text-quiet">
  <tr>
  <th className="px-4 py-3 font-medium">{t('columns.user')}</th>
  <th className="px-4 py-3 font-medium">{t('columns.role')}</th>
@@ -54,7 +54,7 @@ export function UsersTable({
  {u.displayName || u.email}
  </div>
  {u.displayName ? (
- <div className="truncate text-xs text-bamboo-200/60">
+ <div className="truncate text-xs text-quiet">
  {u.email}
  </div>
  ) : null}
@@ -64,13 +64,13 @@ export function UsersTable({
  <td className="px-4 py-3">
  <RoleBadge admin={Boolean(u.isAdmin)} />
  </td>
- <td className="px-4 py-3 text-xs text-bamboo-200/60">
+ <td className="px-4 py-3 text-xs text-quiet">
  <ProviderLabel provider={u.oidcProvider} />
  </td>
- <td className="px-4 py-3 text-xs text-bamboo-200/60">
+ <td className="px-4 py-3 text-xs text-quiet">
  {formatDate(u.createdAt)}
  </td>
- <td suppressHydrationWarning className="px-4 py-3 text-xs text-bamboo-200/60">
+ <td suppressHydrationWarning className="px-4 py-3 text-xs text-quiet">
  {formatRelative(u.updatedAt)}
  </td>
  {meIsAdmin && (
@@ -122,7 +122,7 @@ function SignOutAllSessionsButton({
  <button
  type="button"
  onClick={() => setError(null)}
- className="text-bamboo-200/60 underline hover:text-bamboo-50"
+ className="text-quiet underline hover:text-bamboo-50"
  >
  {t('dismiss')}
  </button>
@@ -156,7 +156,7 @@ function SignOutAllSessionsButton({
  type="button"
  disabled={pending}
  onClick={() => setConfirming(false)}
- className="text-bamboo-200/60 underline hover:text-bamboo-50 disabled:opacity-50"
+ className="text-quiet underline hover:text-bamboo-50 disabled:opacity-50"
  >
  {t('cancel')}
  </button>
@@ -168,7 +168,7 @@ function SignOutAllSessionsButton({
  <button
  type="button"
  onClick={() => setConfirming(true)}
- className="text-bamboo-200/60 underline hover:text-amber-400"
+ className="text-quiet underline hover:text-amber-400"
  >
  {t('signOutAll')}
  </button>
@@ -201,7 +201,7 @@ function EraseUserButton({ id, email }: { id: string; email: string }) {
  <button
  type="button"
  onClick={() => setError(null)}
- className="text-bamboo-200/60 underline hover:text-bamboo-50"
+ className="text-quiet underline hover:text-bamboo-50"
  >
  {t('dismiss')}
  </button>
@@ -233,7 +233,7 @@ function EraseUserButton({ id, email }: { id: string; email: string }) {
  type="button"
  disabled={pending}
  onClick={() => setConfirming(false)}
- className="text-bamboo-200/60 underline hover:text-bamboo-50 disabled:opacity-50"
+ className="text-quiet underline hover:text-bamboo-50 disabled:opacity-50"
  >
  {t('cancel')}
  </button>
@@ -245,7 +245,7 @@ function EraseUserButton({ id, email }: { id: string; email: string }) {
  <button
  type="button"
  onClick={() => setConfirming(true)}
- className="text-bamboo-200/60 underline hover:text-red-400"
+ className="text-quiet underline hover:text-red-400"
  >
  {t('erase')}
  </button>
@@ -322,10 +322,10 @@ function UsersEmptyState() {
  <h2 className="text-base font-medium tracking-tight text-bamboo-50">
  {t('title')}
  </h2>
- <p className="text-sm leading-relaxed text-bamboo-200/70">
+ <p className="text-sm leading-relaxed text-quiet">
  {t('body')}
  </p>
- <p className="text-xs text-bamboo-200/60">{t('hint')}</p>
+ <p className="text-xs text-quiet">{t('hint')}</p>
  </div>
  );
 }

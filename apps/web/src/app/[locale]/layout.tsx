@@ -23,7 +23,7 @@ const bodySans = Inter({
 });
 
 export const metadata = {
- title: 'bamboo',
+ title: { default: 'bamboo', template: '%s · bamboo' },
  description: 'AI-native zero-trust mesh networking',
 };
 

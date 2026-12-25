@@ -6,6 +6,9 @@ import { IngressView } from '@/components/IngressView';
 import { fetchIngress, fetchMe, fetchPeers } from '@/lib/api';
 import type { IngressList } from '@/lib/ingress';
 import type { Peer } from '@/lib/types';
+import { pageTitle } from '@/lib/pageTitle';
+
+export const generateMetadata = () => pageTitle('ingress');
 
 // /ingress: public services (docs/design/2026-11-02-public-services-ingress.md §7).
 // Follows the relays page: server component fetches, FetchErrorState
@@ -31,7 +34,7 @@ function IngressPageView({ list, peers, isAdmin }: { list: IngressList; peers: P
     <div className="space-y-6">
       <header className="space-y-2">
         <h1 className="text-2xl font-medium tracking-tight text-bamboo-50">{t('title')}</h1>
-        <p className="text-[13px] text-bamboo-200/60">{t('subtitle')}</p>
+        <p className="text-[13px] text-quiet">{t('subtitle')}</p>
       </header>
       <IngressView list={list} peers={peers} isAdmin={isAdmin} />
     </div>

@@ -5,6 +5,9 @@ import { PreAuthKeyTable } from '@/components/PreAuthKeyTable';
 import { FetchErrorState } from '@/components/FetchErrorState';
 import { fetchPreAuthKeys } from '@/lib/api';
 import type { PreAuthKey } from '@/lib/types';
+import { pageTitle } from '@/lib/pageTitle';
+
+export const generateMetadata = () => pageTitle('preAuthKeys');
 
 export default async function PreAuthKeysPage() {
  const keys = await fetchPreAuthKeys();
@@ -24,7 +27,7 @@ function PreAuthKeysView({ keys }: { keys: PreAuthKey[] }) {
  <header className="flex items-center justify-between">
  <h1 className="text-2xl font-medium tracking-tight text-bamboo-50">{t("title")}</h1>
  </header>
- <p className="text-[13px] text-bamboo-200/60">{t('subtitle')}</p>
+ <p className="text-[13px] text-quiet">{t('subtitle')}</p>
  <PreAuthKeyTable keys={keys} />
  </div>
  );

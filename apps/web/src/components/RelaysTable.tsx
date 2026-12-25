@@ -52,7 +52,7 @@ export function RelaysTable({ relays }: { relays: Relay[] }) {
 
   if (relays.length === 0) {
     return (
-      <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-bamboo-200/60">
+      <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-quiet">
         {t('empty')}
       </p>
     );
@@ -105,13 +105,13 @@ function RelayRow({ relay }: { relay: Relay }) {
           <time
             dateTime={relay.lastHealthCheckAt}
             title={relay.lastHealthCheckAt}
-            className="text-xs text-bamboo-200/70"
+            className="text-xs text-quiet"
             suppressHydrationWarning
           >
             {formatRelative(relay.lastHealthCheckAt)}
           </time>
         ) : (
-          <span className="text-xs text-bamboo-200/40">{t('lastCheck.never')}</span>
+          <span className="text-xs text-quiet">{t('lastCheck.never')}</span>
         )}
       </Td>
     </tr>
@@ -130,7 +130,7 @@ function HealthBadge({ status }: { status: RelayHealthStatus }) {
   const cls = {
     healthy: 'border-bamboo-300/60 text-bamboo-200',
     unhealthy: 'border-amber-500/60 text-amber-400',
-    unknown: 'border-bamboo-200/30 text-bamboo-200/60',
+    unknown: 'border-bamboo-200/30 text-quiet',
   }[status];
   return (
     <span
@@ -143,7 +143,7 @@ function HealthBadge({ status }: { status: RelayHealthStatus }) {
 
 function Th({ children }: { children: React.ReactNode }) {
   return (
-    <th className="px-4 py-2 text-left text-xs font-medium uppercase tracking-wide text-bamboo-200/60">
+    <th className="px-4 py-2 text-left text-xs font-medium uppercase tracking-wide text-quiet">
       {children}
     </th>
   );

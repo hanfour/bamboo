@@ -6,6 +6,9 @@ import { AutoRefresh } from '@/components/AutoRefresh';
 import { RelaysTable } from '@/components/RelaysTable';
 import { fetchRelays } from '@/lib/api';
 import type { Relay } from '@/lib/api';
+import { pageTitle } from '@/lib/pageTitle';
+
+export const generateMetadata = () => pageTitle('relays');
 
 // /relays is the super-admin relay registry surface (§4 P2 multi-
 // relay registry, stage 3). Read-only in v1: operators add / soft-
@@ -49,7 +52,7 @@ function RelaysPageView({ relays }: { relays: Relay[] }) {
           <h1 className="text-2xl font-medium tracking-tight text-bamboo-50">
             {t('title')}
           </h1>
-          <p className="text-[13px] text-bamboo-200/60">{t('subtitle')}</p>
+          <p className="text-[13px] text-quiet">{t('subtitle')}</p>
         </div>
       </header>
       <RelaysTable relays={relays} />

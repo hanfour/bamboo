@@ -49,6 +49,9 @@ const config: Config = {
           900: 'rgb(var(--ink-900) / <alpha-value>)',
           950: 'rgb(var(--ink-950) / <alpha-value>)',
         },
+        // Secondary text. One value that passes WCAG AA on every surface;
+        // use it instead of an opacity on bamboo-200.
+        quiet: 'rgb(var(--quiet) / <alpha-value>)',
         bamboo: {
           50: 'rgb(var(--bamboo-50) / <alpha-value>)',
           100: 'rgb(var(--bamboo-100) / <alpha-value>)',

@@ -98,7 +98,7 @@ export function PeerRowMenu({ peer }: { peer: Peer }) {
  aria-haspopup="menu"
  aria-expanded={open}
  aria-label={t('aria')}
- className="inline-flex h-6 w-6 items-center justify-center rounded text-bamboo-200/60 transition-colors hover:bg-ink-800 hover:text-bamboo-50 focus:outline-none focus-visible:ring-1 focus-visible:ring-bamboo-400"
+ className="inline-flex h-6 w-6 items-center justify-center rounded text-quiet transition-colors hover:bg-ink-800 hover:text-bamboo-50 focus:outline-none focus-visible:ring-1 focus-visible:ring-bamboo-400"
  >
  <svg
  viewBox="0 0 20 20"

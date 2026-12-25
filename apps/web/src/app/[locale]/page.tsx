@@ -9,6 +9,12 @@ import type { ActivityEvent } from '@/lib/types';
 import { ActivityFeed } from '@/components/ActivityFeed';
 import { FetchErrorState } from '@/components/FetchErrorState';
 import { PresenceHeatmap } from '@/components/PresenceHeatmap';
+import { pageTitle } from '@/lib/pageTitle';
+
+// The layout's title template does not reach the page beside it.
+export const generateMetadata = async () => ({
+  title: { absolute: `${(await pageTitle('dashboard')).title} · bamboo` },
+});
 
 export default async function DashboardPage() {
  const [overview, activity, presence, peers] = await Promise.all([
@@ -71,9 +77,9 @@ function Dashboard({
  <div className="mt-5 flex items-baseline gap-2">
  <span className="text-3xl font-medium tabular-nums tracking-tight text-bamboo-50">
  {overview.onlinePeers}
- <span className="text-bamboo-200/50"> / {total}</span>
+ <span className="text-quiet"> / {total}</span>
  </span>
- <span className="text-[13px] text-bamboo-200/60">{t('online')}</span>
+ <span className="text-[13px] text-quiet">{t('online')}</span>
  </div>
  <div
  className="mt-4 h-1 overflow-hidden rounded-full bg-[#777]/25"
@@ -84,7 +90,7 @@ function Dashboard({
  >
  <div className="h-full rounded-full bg-bamboo-50" style={{ width: `${pct}%` }} />
  </div>
- <p className="mt-4 text-[13px] text-bamboo-200/60">
+ <p className="mt-4 text-[13px] text-quiet">
  {t('offlineCount', { count: overview.offlinePeers })}
  </p>
  </Card>
@@ -98,7 +104,7 @@ function Dashboard({
  </div>
  <dl className="mt-5 space-y-3 text-[13px]">
  <div className="flex items-center justify-between">
- <dt className="text-bamboo-200/60">{t('openRecommendations')}</dt>
+ <dt className="text-quiet">{t('openRecommendations')}</dt>
  <dd
  className={
  overview.recommendationCount > 0
@@ -125,7 +131,7 @@ function Dashboard({
  </Card>
 
  <Card>
- <h2 className="mb-4 text-[13px] text-bamboo-200/60">{t('recentActivity')}</h2>
+ <h2 className="mb-4 text-[13px] text-quiet">{t('recentActivity')}</h2>
  <ActivityFeed events={activity} />
  </Card>
  </div>
@@ -139,7 +145,7 @@ function Card({ children }: { children: ReactNode }) {
 function CardHead({ label, children }: { label: string; children?: ReactNode }) {
  return (
  <div className="flex min-h-8 items-center justify-between gap-3">
- <h2 className="text-[13px] text-bamboo-200/60">{label}</h2>
+ <h2 className="text-[13px] text-quiet">{label}</h2>
  {children}
  </div>
  );
@@ -179,14 +185,14 @@ function Tile({
  >
  <div className="flex items-start justify-between text-bamboo-50">
  {icon}
- <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-bamboo-200/40 transition-colors group-hover:text-bamboo-50" aria-hidden>
+ <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-quiet transition-colors group-hover:text-bamboo-50" aria-hidden>
  <path d="M7 17L17 7" />
  <path d="M8 7h9v9" />
  </svg>
  </div>
  <div className="space-y-1">
  <div className="text-[15px] font-medium text-bamboo-50">{title}</div>
- <div className="text-[13px] leading-5 text-bamboo-200/60">{desc}</div>
+ <div className="text-[13px] leading-5 text-quiet">{desc}</div>
  </div>
  </Link>
  );

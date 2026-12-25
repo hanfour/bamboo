@@ -13,7 +13,7 @@ import type { ActivityEvent } from '@/lib/types';
 export function ActivityFeed({ events }: { events: ActivityEvent[] }) {
  const t = useTranslations('dashboard.activity');
  if (events.length === 0) {
- return <p className="text-sm text-bamboo-200/60">{t('empty')}</p>;
+ return <p className="text-sm text-quiet">{t('empty')}</p>;
  }
  return (
  <ol className="divide-y divide-ink-800/70">
@@ -23,11 +23,11 @@ export function ActivityFeed({ events }: { events: ActivityEvent[] }) {
  <span className="font-medium text-bamboo-50">
  {actionLabel(t, e.action)}
  </span>
- <span suppressHydrationWarning className="shrink-0 text-xs text-bamboo-200/50">
+ <span suppressHydrationWarning className="shrink-0 text-xs text-quiet">
  {formatRelative(e.occurredAt)}
  </span>
  </div>
- <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs text-bamboo-200/60">
+ <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs text-quiet">
  <span>{actorLabel(t, e)}</span>
  {e.resourceType && <ResourcePill type={e.resourceType} id={e.resourceId} />}
  </div>

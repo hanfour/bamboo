@@ -70,7 +70,7 @@ export function WebhooksView({ hooks }: { hooks: Webhook[] }) {
       )}
 
       {hooks.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-bamboo-200/60">
+        <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-quiet">
           {t('empty')}
         </p>
       ) : (
@@ -182,11 +182,11 @@ function FormField({
 }) {
   return (
     <div className="space-y-1">
-      <label className="block text-xs font-medium uppercase tracking-wide text-bamboo-200/60">
+      <label className="block text-xs font-medium uppercase tracking-wide text-quiet">
         {label}
       </label>
       {children}
-      {hint && <p className="text-xs text-bamboo-200/50">{hint}</p>}
+      {hint && <p className="text-xs text-quiet">{hint}</p>}
     </div>
   );
 }
@@ -240,15 +240,15 @@ function WebhookRow({
           <div className="flex items-baseline gap-2">
             <code className="break-all font-mono text-sm text-bamboo-50">{hook.url}</code>
             {!hook.active && (
-              <span className="rounded bg-ink-800 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-bamboo-200/60">
+              <span className="rounded bg-ink-800 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-quiet">
                 {t('inactiveBadge')}
               </span>
             )}
           </div>
           {hook.description && (
-            <p className="text-xs text-bamboo-200/70">{hook.description}</p>
+            <p className="text-xs text-quiet">{hook.description}</p>
           )}
-          <p className="text-xs text-bamboo-200/50">
+          <p className="text-xs text-quiet">
             {hook.eventTypes.length === 0
               ? t('allEvents')
               : hook.eventTypes.join(', ')}
@@ -295,7 +295,7 @@ function WebhookRow({
               type="button"
               onClick={() => setConfirmDelete(true)}
               disabled={pending}
-              className="rounded-full bg-[#777]/20 px-2.5 py-1 text-xs text-bamboo-200/70 transition-colors hover:bg-red-500/15 hover:text-red-400 disabled:opacity-50"
+              className="rounded-full bg-[#777]/20 px-2.5 py-1 text-xs text-quiet transition-colors hover:bg-red-500/15 hover:text-red-400 disabled:opacity-50"
             >
               {t('actions.delete')}
             </button>
@@ -371,9 +371,9 @@ function SecretRevealModal({ mint, onClose }: { mint: MintedSecret; onClose: () 
         <h2 id="webhook-secret-title" className="text-lg font-medium text-bamboo-50">
           {t('title')}
         </h2>
-        <p className="text-sm text-bamboo-200/70">{t('description')}</p>
+        <p className="text-sm text-quiet">{t('description')}</p>
         <div className="space-y-1">
-          <label className="block text-xs font-medium uppercase tracking-wide text-bamboo-200/60">
+          <label className="block text-xs font-medium uppercase tracking-wide text-quiet">
             {t('urlLabel')}
           </label>
           <code className="block break-all rounded-lg px-2 py-1.5 font-mono text-xs text-bamboo-100 bg-ink-900">
@@ -381,7 +381,7 @@ function SecretRevealModal({ mint, onClose }: { mint: MintedSecret; onClose: () 
           </code>
         </div>
         <div className="space-y-1">
-          <label className="block text-xs font-medium uppercase tracking-wide text-bamboo-200/60">
+          <label className="block text-xs font-medium uppercase tracking-wide text-quiet">
             {t('secretLabel')}
           </label>
           <code className="block break-all rounded border border-amber-900/50 bg-amber-900/20 px-2 py-1.5 font-mono text-xs text-amber-100">

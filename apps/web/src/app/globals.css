@@ -37,6 +37,10 @@
   --bamboo-700: 196 196 196;
   --bamboo-800: 221 221 221;
   --bamboo-900: 234 234 234;
+  /* Quiet text: the lightest grey that still reads at 4.5:1 on every
+   * surface it sits on (ink-950 to ink-800). Secondary text used to be
+   * bamboo-200 at 30-70% opacity, which measured 2.0-4.4:1. */
+  --quiet: 100 100 100;
   --heat-1: #dfe4fb;
   --heat-2: #b3c0f5;
   --heat-3: #7f93e8;
@@ -67,6 +71,7 @@ html.dark {
   --bamboo-700: 68 68 68;
   --bamboo-800: 51 51 51;
   --bamboo-900: 38 38 38;
+  --quiet: 142 142 142;
   --heat-1: #2a3158;
   --heat-2: #3d4a8a;
   --heat-3: #5468c8;
@@ -85,4 +90,23 @@ body {
 hr,
 .divide-default > * + * {
   @apply border-ink-700;
+}
+
+/* Under a finger every control takes a press of at least 44 x 44. The
+ * console is laid out for a mouse (32-pixel controls); this keeps that
+ * density there and gives touch screens the room. */
+@media (pointer: coarse) {
+  button,
+  [role='button'],
+  select,
+  input:not([type='checkbox']):not([type='radio']),
+  nav a,
+  a.flex,
+  a.inline-flex {
+    min-height: 44px;
+  }
+  button,
+  [role='button'] {
+    min-width: 44px;
+  }
 }

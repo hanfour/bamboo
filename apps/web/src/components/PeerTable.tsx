@@ -37,7 +37,7 @@ export function PeerTable({ peers, latestClientVersion, selectedId, onSelect }: 
 
  if (peers.length === 0) {
  return (
- <p className="rounded-2xl border border-dashed border-[#777]/30 p-12 text-center text-[13px] text-bamboo-200/60">
+ <p className="rounded-2xl border border-dashed border-[#777]/30 p-12 text-center text-[13px] text-quiet">
  {t('empty')}
  </p>
  );
@@ -50,7 +50,7 @@ export function PeerTable({ peers, latestClientVersion, selectedId, onSelect }: 
  // pinching/scrolling the table beats fortune-cookie wrapping.
  <div className="-mx-6 overflow-x-auto px-6 sm:mx-0 sm:px-0">
  <table className="w-full min-w-[860px] text-[13px]">
- <thead className="border-b border-[#777]/20 text-left text-xs font-medium text-bamboo-200/50">
+ <thead className="border-b border-[#777]/20 text-left text-xs font-medium text-quiet">
  <tr>
  <th className="px-3 py-3 font-medium">{t('columns.hostname')}</th>
  <th className="px-3 py-3 font-medium">{t('columns.dnsName')}</th>
@@ -113,7 +113,7 @@ export function PeerTable({ peers, latestClientVersion, selectedId, onSelect }: 
  {p.ownerDisplayName || p.ownerEmail}
  </span>
  ) : (
- <span className="text-bamboo-200/40" title={t('ownerUnknown')}>
+ <span className="text-quiet" title={t('ownerUnknown')}>
  {t('ownerUnknown')}
  </span>
  )}
@@ -123,14 +123,14 @@ export function PeerTable({ peers, latestClientVersion, selectedId, onSelect }: 
  {p.tags.map((tag) => (
  <span
  key={tag}
- className="text-xs text-bamboo-200/70"
+ className="text-xs text-quiet"
  >
  #{tag}
  </span>
  ))}
  </div>
  </td>
- <td className="px-3 py-3 align-middle text-xs text-bamboo-200/60">{p.os}</td>
+ <td className="px-3 py-3 align-middle text-xs text-quiet">{p.os}</td>
  <td className="hidden px-3 py-3 align-middle lg:table-cell">
  <ClientVersionCell
  version={p.clientVersion}
@@ -151,7 +151,7 @@ export function PeerTable({ peers, latestClientVersion, selectedId, onSelect }: 
  {/* "12s ago" on the server is "13s ago" in the browser. Without
  this React treats the difference as a failed hydration and
  renders the whole page again on the client. */}
- <td suppressHydrationWarning className="px-3 py-3 align-middle text-xs text-bamboo-200/60">
+ <td suppressHydrationWarning className="px-3 py-3 align-middle text-xs text-quiet">
  {p.lastSeenAt ? formatRelative(p.lastSeenAt) : '—'}
  </td>
  <td className="px-3 py-3 text-right align-middle">
@@ -172,12 +172,12 @@ export function PeerTable({ peers, latestClientVersion, selectedId, onSelect }: 
 // em-dash placeholder so columns stay aligned.
 function DnsNameCell({ name }: { name: string | undefined }) {
  if (!name) {
- return <span className="text-bamboo-200/40">—</span>;
+ return <span className="text-quiet">—</span>;
  }
  return (
  <span className="font-mono text-xs">
  <span className="text-bamboo-100">{name}</span>
- <span className="text-bamboo-200/40">.bamboo</span>
+ <span className="text-quiet">.bamboo</span>
  </span>
  );
 }
@@ -212,7 +212,7 @@ function ClientVersionCell({
 }) {
  const t = useTranslations('peers');
  if (!version) {
- return <span className="text-bamboo-200/40">{t('noVersion')}</span>;
+ return <span className="text-quiet">{t('noVersion')}</span>;
  }
  if (!upgradeAvailable || !latest) {
  return <span className="font-mono text-xs">{version}</span>;
@@ -250,21 +250,21 @@ function AddressCell({
  {peer.ip6 && (
   <div
    aria-label="IPv6 address"
-   className="hidden font-mono text-[10px] text-bamboo-200/50 lg:block"
+   className="hidden font-mono text-[10px] text-quiet lg:block"
   >
    {peer.ip6}
   </div>
  )}
  {expanded && hasDetails && (
- <dl className="mt-1.5 space-y-1 text-[10px] text-bamboo-200/60">
+ <dl className="mt-1.5 space-y-1 text-[10px] text-quiet">
  <div>
- <dt className="tracking-wide text-bamboo-200/40">ID</dt>
+ <dt className="tracking-wide text-quiet">ID</dt>
  <dd className="font-mono text-bamboo-100/80">
  {peer.id.slice(0, 8)}
  </dd>
  </div>
  <div>
- <dt className="tracking-wide text-bamboo-200/40">Public key</dt>
+ <dt className="tracking-wide text-quiet">Public key</dt>
  <dd className="break-all font-mono text-bamboo-100/80">
  {peer.wireguardPublicKey}
  </dd>
@@ -283,7 +283,7 @@ function AddressCell({
  }}
  aria-label="Toggle address details"
  aria-expanded={expanded}
- className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-bamboo-200/50 transition-colors hover:bg-ink-800 hover:text-bamboo-50 focus:outline-none focus-visible:ring-1 focus-visible:ring-bamboo-400"
+ className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-quiet transition-colors hover:bg-ink-800 hover:text-bamboo-50 focus:outline-none focus-visible:ring-1 focus-visible:ring-bamboo-400"
  >
  <svg
  viewBox="0 0 24 24"
@@ -332,7 +332,7 @@ function StatusBadge({
  {label}
  {showPath && (
  <span
- className="text-bamboo-200/50"
+ className="text-quiet"
  title={connectionPath === 'direct' ? 'direct (P2P)' : 'relay'}
  >
  {connectionPath === 'direct' ? '⚡' : '🔄'}

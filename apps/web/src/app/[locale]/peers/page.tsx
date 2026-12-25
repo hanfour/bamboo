@@ -18,6 +18,9 @@ import {
  type PeerRouteConflict,
 } from '@/lib/api';
 import type { FetchResult, Peer, PeerEvent } from '@/lib/types';
+import { pageTitle } from '@/lib/pageTitle';
+
+export const generateMetadata = () => pageTitle('peers');
 
 type SearchParams = { selected?: string };
 
@@ -96,7 +99,7 @@ function Peers({
  <div className="space-y-6">
  <header className="space-y-1.5">
  <h1 className="text-2xl font-medium tracking-tight text-bamboo-50">{t('title')}</h1>
- <p className="text-[13px] text-bamboo-200/60">{t('subtitle')}</p>
+ <p className="text-[13px] text-quiet">{t('subtitle')}</p>
  </header>
  <PeersView
  actions={

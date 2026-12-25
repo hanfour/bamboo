@@ -128,7 +128,7 @@ function TabBar({
             onClick={() => onChange(it.id)}
             className={[
               'h-8 rounded-full px-4 text-[13px] transition-colors',
-              active ? 'bg-[#777]/25 text-bamboo-50' : 'text-bamboo-200/60 hover:text-bamboo-50',
+              active ? 'bg-[#777]/25 text-bamboo-50' : 'text-quiet hover:text-bamboo-50',
             ].join(' ')}
           >
             {it.label}
@@ -333,7 +333,7 @@ function PreviewTab({ hclSource, editing }: { hclSource: string; editing: boolea
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-bamboo-200/70">
+        <p className="text-sm text-quiet">
           {editing ? t('descDraft') : t('descSaved')}
         </p>
         <button
@@ -347,7 +347,7 @@ function PreviewTab({ hclSource, editing }: { hclSource: string; editing: boolea
       </div>
 
       {state.kind === 'idle' && (
-        <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-bamboo-200/60">
+        <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-quiet">
           {t('idle')}
         </p>
       )}
@@ -378,7 +378,7 @@ function SimulationMatrix({ simulation }: { simulation: PolicySimulation }) {
 
   if (peers.length === 0) {
     return (
-      <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-bamboo-200/60">
+      <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-quiet">
         {t('emptyPeers')}
       </p>
     );
@@ -386,7 +386,7 @@ function SimulationMatrix({ simulation }: { simulation: PolicySimulation }) {
 
   return (
     <div className="space-y-2">
-      <p className="text-xs text-bamboo-200/60">
+      <p className="text-xs text-quiet">
         {t('summary', {
           rules: simulation.rules,
           edges: simulation.edges.length,
@@ -397,7 +397,7 @@ function SimulationMatrix({ simulation }: { simulation: PolicySimulation }) {
         <table className="border-collapse text-xs">
           <thead>
             <tr>
-              <th className="bg-ink-900/50 p-2 text-left font-medium text-bamboo-200/60">
+              <th className="bg-ink-900/50 p-2 text-left font-medium text-quiet">
                 {t('matrixHeader')}
               </th>
               {peers.map(([id, name]) => (
@@ -425,7 +425,7 @@ function SimulationMatrix({ simulation }: { simulation: PolicySimulation }) {
                     return (
                       <td
                         key={dstId}
-                        className="p-2 text-center text-bamboo-200/30 bg-ink-900"
+                        className="p-2 text-center text-quiet bg-ink-900"
                       >
                         —
                       </td>
@@ -492,7 +492,7 @@ function VersionsTab({
 
   if (revisions.length === 0) {
     return (
-      <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-bamboo-200/60">
+      <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-quiet">
         {t('empty')}
       </p>
     );
@@ -500,7 +500,7 @@ function VersionsTab({
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-bamboo-200/70">{t('description')}</p>
+      <p className="text-sm text-quiet">{t('description')}</p>
       {error && (
         <div className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-red-400">
           {error}
@@ -535,7 +535,7 @@ function VersionsTab({
                       </span>
                     )}
                   </div>
-                  <div className="text-xs text-bamboo-200/60">
+                  <div className="text-xs text-quiet">
                     <time dateTime={r.appliedAt}>{new Date(r.appliedAt).toLocaleString()}</time>
                     {r.appliedByEmail && (
                       <>
@@ -628,14 +628,14 @@ function DiffView({
   const rows = lineDiff(oldText, newText);
   if (rows.length === 0) {
     return (
-      <p className="rounded-lg p-3 text-xs text-bamboo-200/60 bg-ink-900">
+      <p className="rounded-lg p-3 text-xs text-quiet bg-ink-900">
         {t('diffEmpty')}
       </p>
     );
   }
   return (
     <div className="overflow-hidden rounded-lg font-mono text-[11px] leading-relaxed bg-ink-900">
-      <div className="grid grid-cols-2 divide-x divide-ink-800 border-b border-ink-800 bg-ink-900/60 text-[10px] uppercase tracking-wide text-bamboo-200/60">
+      <div className="grid grid-cols-2 divide-x divide-ink-800 border-b border-ink-800 bg-ink-900/60 text-[10px] uppercase tracking-wide text-quiet">
         <div className="px-3 py-1.5">{oldLabel}</div>
         <div className="px-3 py-1.5">{newLabel}</div>
       </div>
@@ -686,11 +686,11 @@ function DiffCell({ side, row }: { side: 'old' | 'new'; row: DiffRow }) {
     <div className={`flex items-baseline gap-2 px-3 ${bg}`}>
       <span
         aria-hidden="true"
-        className="select-none text-[10px] text-bamboo-200/40 tabular-nums w-6 text-right"
+        className="select-none text-[10px] text-quiet tabular-nums w-6 text-right"
       >
         {lineNo ?? ''}
       </span>
-      <span className="select-none text-[10px] text-bamboo-200/40 w-3">{prefix}</span>
+      <span className="select-none text-[10px] text-quiet w-3">{prefix}</span>
       <pre className="flex-1 whitespace-pre-wrap break-words text-[11px] leading-relaxed">
         {text || ' '}
       </pre>
@@ -783,7 +783,7 @@ function ExamplesTab({ onLoad }: { onLoad: (code: string) => void }) {
   const t = useTranslations('acl.examples');
   return (
     <div className="space-y-3">
-      <p className="text-sm text-bamboo-200/70">{t('description')}</p>
+      <p className="text-sm text-quiet">{t('description')}</p>
       <div className="space-y-3">
         {EXAMPLES.map((ex) => (
           <ExampleCard key={ex.id} id={ex.id} code={ex.code} onLoad={onLoad} />
@@ -814,7 +814,7 @@ function ExampleCard({
           <h3 className="text-sm font-medium text-bamboo-50">
             {t(`templates.${id}.title`)}
           </h3>
-          <p className="text-xs text-bamboo-200/70">
+          <p className="text-xs text-quiet">
             {t(`templates.${id}.description`)}
           </p>
         </div>

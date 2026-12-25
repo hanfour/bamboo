@@ -868,5 +868,10 @@
     "system": "System",
     "light": "Light",
     "dark": "Dark"
+  },
+  "notFoundPage": {
+    "title": "Page not found",
+    "body": "Nothing lives at this address. It may have moved, or the link is out of date.",
+    "home": "Back to the overview"
   }
 }

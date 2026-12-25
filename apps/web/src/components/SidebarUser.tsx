@@ -19,7 +19,7 @@ export async function SidebarUser() {
  // Not knowing who this is, is not the same as nobody being signed in.
  if (me.unavailable) {
  return (
- <p role="status" className="px-1 text-center text-xs leading-5 text-bamboo-200/60">
+ <p role="status" className="px-1 text-center text-xs leading-5 text-quiet">
  {t('auth.unavailable')}
  </p>
  );

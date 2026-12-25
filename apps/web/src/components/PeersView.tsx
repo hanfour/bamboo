@@ -140,10 +140,10 @@ export function PeersView({
                 'h-8 rounded-full px-4 text-[13px] transition-colors',
                 filter === key
                   ? 'bg-[#777]/25 text-bamboo-50'
-                  : 'text-bamboo-200/60 hover:text-bamboo-50',
+                  : 'text-quiet hover:text-bamboo-50',
               ].join(' ')}
             >
-              {t(key)} <span className="ml-1 text-bamboo-200/40">{counts[key]}</span>
+              {t(key)} <span className="ml-1">{counts[key]}</span>
             </button>
           ))}
         </div>
@@ -154,7 +154,7 @@ export function PeersView({
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t('search')}
             aria-label={t('search')}
-            className="h-8 w-56 rounded-lg border border-[#777]/30 bg-transparent px-3 text-[13px] text-bamboo-50 outline-none placeholder:text-bamboo-200/40 focus:border-bamboo-300"
+            className="h-8 w-56 rounded-lg border border-[#777]/30 bg-transparent px-3 text-[13px] text-bamboo-50 outline-none placeholder:text-quiet focus:border-bamboo-300"
           />
           {actions}
         </div>

@@ -29,10 +29,10 @@ export function PendingPeersList({ peers }: { peers: Peer[] }) {
   return (
     <section className="space-y-3">
       <header className="flex items-baseline justify-between">
-        <h2 className="text-xs font-medium uppercase tracking-wide text-bamboo-200/60">
+        <h2 className="text-xs font-medium uppercase tracking-wide text-quiet">
           {t('title', { count: peers.length })}
         </h2>
-        <span className="text-xs text-bamboo-200/50">{t('subtitle')}</span>
+        <span className="text-xs text-quiet">{t('subtitle')}</span>
       </header>
       <div className="overflow-hidden rounded-2xl bg-ink-900">
         {peers.map((peer, idx) => (
@@ -81,11 +81,11 @@ function PendingPeerRow({ peer, isLast }: { peer: Peer; isLast: boolean }) {
           {peer.peerDnsName && (
             <span className="font-mono text-xs">
               <span className="text-bamboo-200/80">{peer.peerDnsName}</span>
-              <span className="text-bamboo-200/40">.bamboo</span>
+              <span className="text-quiet">.bamboo</span>
             </span>
           )}
         </div>
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-bamboo-200/60">
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-quiet">
           <span>{peer.os}</span>
           <span className="font-mono">{peer.ip}</span>
           {peer.ownerEmail && (

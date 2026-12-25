@@ -7,6 +7,9 @@ import { InviteUserButton } from '@/components/InviteUserButton';
 import { FetchErrorState } from '@/components/FetchErrorState';
 import { fetchInvitations, fetchMe, fetchUsers } from '@/lib/api';
 import type { Invitation, User } from '@/lib/types';
+import { pageTitle } from '@/lib/pageTitle';
+
+export const generateMetadata = () => pageTitle('users');
 
 // Users + invitations are both admin-only on the wire. We fetch them
 // in parallel and treat the users list as primary — if it fails, the
@@ -56,7 +59,7 @@ function UsersView({
  <header className="flex items-start justify-between gap-4">
  <div className="space-y-1.5">
  <h1 className="text-2xl font-medium tracking-tight text-bamboo-50">{t('title')}</h1>
- <p className="max-w-2xl text-[13px] text-bamboo-200/60">{t('subtitle')}</p>
+ <p className="max-w-2xl text-[13px] text-quiet">{t('subtitle')}</p>
  </div>
  {/* One button in one place: an invitation's token is shown once,
  in this button's dialog, and the list below changing shape
@@ -84,7 +87,7 @@ function UsersView({
  </svg>
  </span>
  <h3 className="mt-5 text-[15px] font-medium text-bamboo-50">{t('inviteCard.title')}</h3>
- <p className="mt-2 max-w-md text-[13px] leading-5 text-bamboo-200/60">{t('inviteCard.desc')}</p>
+ <p className="mt-2 max-w-md text-[13px] leading-5 text-quiet">{t('inviteCard.desc')}</p>
  </div>
  )}
  </section>
