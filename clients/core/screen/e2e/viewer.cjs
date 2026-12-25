@@ -103,7 +103,9 @@ async function main() {
     await until('the viewer on port ' + port, async () => { try { return (await fetch(`http://127.0.0.1:${port}/api/info`)).ok; } catch { return false; } });
   }
 
-  const browser = await chromium.launch();
+  // Without a UTF-8 locale Chromium cannot name a downloaded file
+  // that has non-ASCII characters and calls it "download".
+  const browser = await chromium.launch({ env: { ...process.env, LC_ALL: process.env.LC_ALL || 'C.UTF-8' } });
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 1, permissions: ['clipboard-read', 'clipboard-write'] });
   const page = await ctx.newPage();
   const errors = [];
@@ -179,6 +181,26 @@ async function main() {
   const landed = path.join(files, 'up 檔案.bin');
   const same = await until('the sent file', () => fs.existsSync(landed) && fs.statSync(landed).size === body.length && fs.readFileSync(landed).equals(body)).catch(() => false);
   check('a sent file arrives identical', same === true, same === true ? '' : await page.textContent('#toast'));
+
+  // --- files back from the device -----------------------------------
+  fs.writeFileSync(path.join(files, 'from device 報告.txt'), 'made on the device');
+  fs.symlinkSync('/etc/hostname', path.join(files, 'link.txt'));
+  await page.click('#bar-file');
+  await page.waitForSelector('#files-list button', { timeout: 5000 }).catch(() => {});
+  const names = await page.$$eval('#files-list .name', (els) => els.map((e) => e.textContent));
+  check('the files panel lists the folder, without links', names.includes('from device 報告.txt') && names.includes('up 檔案.bin') && !names.includes('link.txt'), names.join(', '));
+  const [download] = await Promise.all([
+    page.waitForEvent('download', { timeout: 10000 }).catch(() => null),
+    page.click('#files-list button:has-text("from device")'),
+  ]);
+  let fetched = '';
+  if (download) {
+    const to = path.join(tmp, 'fetched.txt');
+    await download.saveAs(to);
+    fetched = fs.readFileSync(to, 'utf8');
+  }
+  check('a file is downloaded from the device', fetched === 'made on the device' && download.suggestedFilename() === 'from device 報告.txt', download ? download.suggestedFilename() : 'no download');
+  await page.click('#bar-file');
 
   // --- password ----------------------------------------------------
   await page.goto(`http://127.0.0.1:${webPass}/`);

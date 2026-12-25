@@ -115,7 +115,8 @@ are. Each sharing device serves the same viewer itself at
 
 Drop a file on the picture to send it: it lands in the Downloads folder of
 the desktop user on that device (`--screen-files <folder>` to choose another,
-`--screen-files off` to refuse).
+`--screen-files off` to refuse). The *Files* button lists that same folder and
+downloads a file from it on a click; nothing else on the device is offered.
 
 The *Sound* button in the browser viewer plays what the device plays. The
 sharing device needs `parec` (package `pulseaudio-utils`) and PulseAudio or

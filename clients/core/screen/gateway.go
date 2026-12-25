@@ -109,6 +109,8 @@ type Gateway struct {
 	mu     sync.Mutex
 	probes map[string]probe
 	thumbs map[string]thumb
+
+	tickets tickets
 }
 
 // thumb is a cached small picture of a device's screen. jpeg is nil
@@ -142,6 +144,9 @@ func NewGateway(cfg GatewayConfig) *Gateway {
 	g.mux.HandleFunc("GET /api/thumb", g.thumb)
 	g.mux.HandleFunc("GET /ws", g.ws)
 	g.mux.HandleFunc("POST /api/files", g.files)
+	g.mux.HandleFunc("GET /api/files/list", g.listFiles)
+	g.mux.HandleFunc("POST /api/files/ticket", g.ticketFile)
+	g.mux.HandleFunc("GET /api/files/get", g.getFile)
 	g.mux.HandleFunc("GET /audio", g.audio)
 	return g
 }

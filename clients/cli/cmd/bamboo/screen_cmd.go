@@ -110,7 +110,7 @@ func init() {
 	upCmd.Flags().StringVar(&flagUpScreenXauth, "screen-xauthority", "", "Xauthority file for --screen-display (default: found from the session)")
 	upCmd.Flags().BoolVar(&flagUpScreenViewOnly, "screen-view-only", false, "let peers watch the screen but not control it")
 	upCmd.Flags().StringVar(&flagUpScreenPassFile, "screen-password-file", "", "file holding a password viewers must give (or set "+screenPasswordEnv+")")
-	upCmd.Flags().StringVar(&flagUpScreenFiles, "screen-files", "", `folder for files peers send to the screen (default: the desktop user's Downloads; "off" to refuse)`)
+	upCmd.Flags().StringVar(&flagUpScreenFiles, "screen-files", "", `folder peers send files to and fetch files from (default: the desktop user's Downloads; "off" to refuse)`)
 	upCmd.Flags().StringVar(&flagUpScreenAudio, "screen-audio", "on", `send the desktop's sound to browser viewers ("off" to disable; needs parec)`)
 	upCmd.Flags().StringVar(&flagUpScreensListen, "screens-listen", net.JoinHostPort("127.0.0.1", strconv.Itoa(screen.WebPort)), `loopback address of the local viewer ("off" to disable)`)
 
@@ -120,7 +120,7 @@ func init() {
 	screenServeCmd.Flags().StringVar(&flagScreenXauth, "xauthority", "", "Xauthority file for --display")
 	screenServeCmd.Flags().StringVar(&flagScreenMonitor, "monitor", "", `share one monitor: its number from 1, its name, or "primary" (default: the whole desktop)`)
 	screenServeCmd.Flags().BoolVar(&flagScreenViewOnly, "view-only", false, "let viewers watch but not control")
-	screenServeCmd.Flags().StringVar(&flagScreenFiles, "files", "", `folder for files viewers send (default: the desktop user's Downloads; "off" to refuse)`)
+	screenServeCmd.Flags().StringVar(&flagScreenFiles, "files", "", `folder viewers send files to and fetch files from (default: the desktop user's Downloads; "off" to refuse)`)
 	screenServeCmd.Flags().StringVar(&flagScreenAudio, "audio", "on", `send the desktop's sound to browser viewers ("off" to disable; needs parec)`)
 	screenServeCmd.Flags().StringVar(&flagScreenPassFile, "password-file", "", "file holding the password viewers must give")
 

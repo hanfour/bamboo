@@ -551,7 +551,7 @@ function toast(text) {
 }
 
 function closePops(except) {
-  for (const id of ['keys-pop', 'clip-pop']) if (id !== except) $(id).hidden = true;
+  for (const id of ['keys-pop', 'clip-pop', 'files-pop']) if (id !== except) $(id).hidden = true;
 }
 
 function togglePop(id) {
@@ -924,18 +924,96 @@ async function sendFiles(files) {
     toast(t('fileSending', f.name));
     const q = new URLSearchParams({ name: f.name });
     if (session.peer) q.set('peer', session.peer);
-    const headers = { 'X-Bamboo-Screens': '1' };
-    const cred = session.creds.get(session.peer);
-    if (cred && cred.password) headers['X-Bamboo-Screen-Password'] = cred.password;
+    const headers = fileHeaders();
     try {
       const res = await fetch(`api/files?${q}`, { method: 'POST', body: f, headers });
       const out = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(res.status === 403 || res.status === 502 ? t('fileRefused') : out.error || String(res.status));
       toast(t('fileSent', out.name));
+      if (!$('files-pop').hidden) listFiles();
     } catch (err) {
       toast(t('fileFailed', f.name, err.message));
       return;
     }
+  }
+}
+
+// fileHeaders are what the device asks of a request about files.
+function fileHeaders() {
+  const headers = { 'X-Bamboo-Screens': '1' };
+  const cred = session.creds.get(session.peer);
+  if (cred && cred.password) headers['X-Bamboo-Screen-Password'] = cred.password;
+  return headers;
+}
+
+function fileSize(n) {
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) {
+    n /= 1024;
+    i++;
+  }
+  return `${i && n < 10 ? n.toFixed(1) : Math.round(n)} ${units[i]}`;
+}
+
+// listFiles shows what is in the device's files folder.
+async function listFiles() {
+  const list = $('files-list');
+  const peer = session.peer;
+  $('files-label').textContent = t('filesLoading');
+  list.replaceChildren();
+  let files = null;
+  try {
+    const q = new URLSearchParams();
+    if (peer) q.set('peer', peer);
+    const res = await fetch(`api/files/list?${q}`, { headers: fileHeaders() });
+    if (res.ok) files = (await res.json()).files || [];
+  } catch {
+    // shown below
+  }
+  if (peer !== session.peer) return;
+  if (!files) {
+    $('files-label').textContent = t('filesNone');
+    return;
+  }
+  $('files-label').textContent = files.length ? t('filesLabel', session.title()) : t('filesEmpty');
+  for (const f of files) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.title = t('filesGet', f.name);
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = f.name;
+    const size = document.createElement('span');
+    size.className = 'size';
+    size.textContent = fileSize(f.bytes);
+    b.append(name, size);
+    b.addEventListener('click', () => getFile(f.name));
+    const li = document.createElement('li');
+    li.append(b);
+    list.append(li);
+  }
+}
+
+// getFile asks for a one-time link to a file and lets the browser
+// save it, so a large file is never held in memory here.
+async function getFile(name) {
+  try {
+    const q = new URLSearchParams({ name });
+    if (session.peer) q.set('peer', session.peer);
+    const res = await fetch(`api/files/ticket?${q}`, { method: 'POST', headers: fileHeaders() });
+    const out = await res.json();
+    if (!res.ok || !out.ticket) throw new Error(out.error || String(res.status));
+    const get = new URLSearchParams({ ticket: out.ticket });
+    if (session.peer) get.set('peer', session.peer);
+    const a = document.createElement('a');
+    a.href = `api/files/get?${get}`;
+    a.download = name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+  } catch {
+    toast(t('filesGetFailed', name));
   }
 }
 
@@ -962,7 +1040,12 @@ $('session').addEventListener('drop', (e) => {
   $('drop-hint').hidden = true;
   if (session.connected) sendFiles(Array.from(e.dataTransfer.files));
 });
-$('bar-file').addEventListener('click', () => $('file-input').click());
+$('bar-file').addEventListener('click', () => {
+  togglePop('files-pop');
+  if (!$('files-pop').hidden) listFiles();
+});
+$('files-send').addEventListener('click', () => $('file-input').click());
+$('files-refresh').addEventListener('click', () => listFiles());
 $('file-input').addEventListener('change', (e) => {
   sendFiles(Array.from(e.target.files));
   e.target.value = '';
@@ -1067,6 +1150,8 @@ function applyStrings() {
   $('bar-keys').textContent = t('keys');
   $('bar-clip').textContent = t('clipboard');
   $('bar-file').textContent = t('file');
+  $('files-send').textContent = t('filesSend');
+  $('files-refresh').textContent = t('filesRefresh');
   $('bar-audio').textContent = t('audio');
   $('bar-kbd').textContent = t('keyboard');
   $('bar-full').textContent = t('full');
