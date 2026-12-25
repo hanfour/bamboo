@@ -64,9 +64,15 @@ type Host struct {
 	fb    rfb.Frame
 	stale bool
 	// hashes and scratch are reused by detectScroll.
-	hashes  []uint64
-	votes   []int32
-	scratch []byte
+	hashes    []uint64
+	votes     []int32
+	tabKeys   []uint64
+	tabVals   []int32
+	segHashes []uint64
+	// misses and skip make the search for moves rarer while it
+	// keeps finding none.
+	misses, skip int
+	scratch      []byte
 
 	smu      sync.Mutex
 	sessions map[*session]struct{}
@@ -206,6 +212,17 @@ func (h *Host) capture(sessions []*session) error {
 		regions = []rfb.Rect{bounding(ch.Damage)}
 	default:
 		regions = ch.Damage
+		// A dragged window damages where it was and where it is.
+		// Taken as one region, the move can be found in it.
+		if len(regions) > 1 {
+			sum := 0
+			for _, r := range regions {
+				sum += r.W * r.H
+			}
+			if b := bounding(regions); b.W*b.H <= 2*sum {
+				regions = []rfb.Rect{b}
+			}
+		}
 	}
 	h.stale = false
 	changed := rfb.NewTileSet(h.fb.W, h.fb.H)
@@ -404,56 +421,17 @@ func (h *Host) detectScroll(r rfb.Rect, pix []byte, stride int, changed *rfb.Til
 	if r.H-same < scrollMinRows {
 		return nil, nil // little changed; nothing to gain
 	}
-	// Each changed row votes for every distance at which the old
-	// picture holds it. A row of text is several equal pixel rows, so
-	// a row is found at a few distances, but only the true distance
-	// collects a vote from every row. Rows found all over (blank
-	// space) decide nothing and are left out.
-	where := make(map[uint64][]int32, r.H)
-	for y, v := range oldH {
-		if l := where[v]; len(l) <= scrollMaxRepeat {
-			where[v] = append(l, int32(y))
+	var cp *rfb.Copy
+	rowChanged := func(y int) bool { return newH[y] != oldH[y] }
+	if dy, first, last, ok := h.voteRows(oldH, newH, rowChanged); ok && dy != 0 {
+		cp = &rfb.Copy{
+			Dst:  rfb.Rect{X: r.X, Y: r.Y + first, W: r.W, H: last - first + 1},
+			SrcX: r.X, SrcY: r.Y + first + dy,
 		}
-	}
-	if cap(h.votes) < 2*r.H {
-		h.votes = make([]int32, 2*r.H)
-	}
-	votes := h.votes[:2*r.H]
-	clear(votes)
-	for y, v := range newH {
-		if v == oldH[y] {
-			continue
-		}
-		if l := where[v]; len(l) <= scrollMaxRepeat {
-			for _, oy := range l {
-				votes[int(oy)-y+r.H]++
-			}
-		}
-	}
-	best, bestVotes := 0, 0
-	for i, v := range votes {
-		dy := i - r.H
-		if int(v) > bestVotes || (int(v) == bestVotes && v > 0 && abs(dy) < abs(best)) {
-			best, bestVotes = dy, int(v)
-		}
-	}
-	if best == 0 || bestVotes < scrollMinRows {
+	} else if cp = h.detectMove(r, pix, stride, oldH, newH); cp == nil {
 		return nil, nil
 	}
-	// The rows that moved: from the first to the last that agrees.
-	first, last := -1, -1
-	for y := 0; y < r.H; y++ {
-		if oy := y + best; oy >= 0 && oy < r.H && newH[y] == oldH[oy] && newH[y] != oldH[y] {
-			if first < 0 {
-				first = y
-			}
-			last = y
-		}
-	}
-	cp := &rfb.Copy{
-		Dst:  rfb.Rect{X: r.X, Y: r.Y + first, W: r.W, H: last - first + 1},
-		SrcX: r.X, SrcY: r.Y + first + best,
-	}
+	best := cp.SrcY - cp.Dst.Y
 
 	// Keep the old pixels of r to learn what a viewer without the
 	// copy must be sent.
@@ -470,13 +448,14 @@ func (h *Host) detectScroll(r rfb.Rect, pix []byte, stride int, changed *rfb.Til
 	// Apply the move to the frame, then the new pixels; what differs
 	// after the move is what remains to send.
 	// Rows are moved in the order that never reads one already
-	// written.
+	// written; within a row the copy is safe for overlap.
+	cn := cp.Dst.W * 4
 	for i := 0; i < cp.Dst.H; i++ {
 		y := i
 		if best < 0 {
 			y = cp.Dst.H - 1 - i
 		}
-		copy(fb.Pix[(cp.Dst.Y+y)*fb.Stride+r.X*4:][:n], fb.Pix[(cp.SrcY+y)*fb.Stride+r.X*4:][:n])
+		copy(fb.Pix[(cp.Dst.Y+y)*fb.Stride+cp.Dst.X*4:][:cn], fb.Pix[(cp.SrcY+y)*fb.Stride+cp.SrcX*4:][:cn])
 	}
 	after := rfb.NewTileSet(fb.W, fb.H)
 	diffInto(fb, r, pix, stride, after)
@@ -486,6 +465,10 @@ func (h *Host) detectScroll(r rfb.Rect, pix []byte, stride int, changed *rfb.Til
 	if after.Count()*10 > plainCount*6 {
 		// Not worth a copy. The frame already holds the new pixels.
 		cp, after = nil, nil
+		h.moveMiss()
+	}
+	if cp != nil {
+		h.misses, h.skip = 0, 0
 	}
 	for ty := 0; ty*rfb.TileSize < r.H; ty++ {
 		for tx := 0; tx*rfb.TileSize < r.W; tx++ {
@@ -495,6 +478,262 @@ func (h *Host) detectScroll(r rfb.Rect, pix []byte, stride int, changed *rfb.Til
 		}
 	}
 	return cp, after
+}
+
+// voteRows finds the vertical distance at which most changed rows of
+// the new picture are found in the old one, given a hash of each row
+// of both. It returns the distance and the first and last row that
+// moved.
+func (h *Host) voteRows(oldH, newH []uint64, changed func(y int) bool) (dy, first, last int, ok bool) {
+	n := len(oldH)
+	// Each changed row votes for every distance at which the old
+	// picture holds it. A row of text is several equal pixel rows, so
+	// a row is found at a few distances, but only the true distance
+	// collects a vote from every row. Rows found all over (blank
+	// space) decide nothing and are left out.
+	where := make(map[uint64][]int32, n)
+	for y, v := range oldH {
+		if l := where[v]; len(l) <= scrollMaxRepeat {
+			where[v] = append(l, int32(y))
+		}
+	}
+	if cap(h.votes) < 2*n {
+		h.votes = make([]int32, 2*n)
+	}
+	votes := h.votes[:2*n]
+	clear(votes)
+	for y, v := range newH {
+		if !changed(y) {
+			continue
+		}
+		if l := where[v]; len(l) <= scrollMaxRepeat {
+			for _, oy := range l {
+				votes[int(oy)-y+n]++
+			}
+		}
+	}
+	best := 0
+	for i, v := range votes {
+		d := i - n
+		if int(v) > best || (int(v) == best && v > 0 && abs(d) < abs(dy)) {
+			dy, best = d, int(v)
+		}
+	}
+	if best < scrollMinRows {
+		return 0, 0, 0, false
+	}
+	first = -1
+	for y := 0; y < n; y++ {
+		if oy := y + dy; oy >= 0 && oy < n && newH[y] == oldH[oy] && changed(y) {
+			if first < 0 {
+				first = y
+			}
+			last = y
+		}
+	}
+	return dy, first, last, first >= 0
+}
+
+// moveMiss notes a search for a move that found nothing useful, and
+// makes the next ones rarer: a film playing changes a large area in
+// every frame and never moves as a whole.
+func (h *Host) moveMiss() {
+	if h.misses < 8 {
+		h.misses++
+	}
+	if h.misses > 2 {
+		h.skip = 1 << (h.misses - 2)
+	}
+}
+
+const (
+	// anchorW is the length in pixels of the runs that are matched
+	// between the old and the new picture.
+	anchorW = 32
+	// anchorRows is the spacing of the rows of the old picture that
+	// are indexed.
+	anchorRows = 8
+	// anchorMinEdges is the number of colour changes a run needs to
+	// be worth matching; flat runs are found everywhere.
+	anchorMinEdges = 2
+	// moveMinVotes is the number of runs that must agree on a move.
+	moveMinVotes = 24
+	hashBase     = 0x9E3779B97F4A7C15
+)
+
+// detectMove looks for content of r that moved in any direction: a
+// window being dragged. Runs of pixels of the old picture are indexed
+// by their hash, runs of the new picture are looked up, and each hit
+// votes for the distance between the two. It returns the move of the
+// area the winning distance covers, or nil.
+func (h *Host) detectMove(r rfb.Rect, pix []byte, stride int, oldH, newH []uint64) *rfb.Copy {
+	if h.skip > 0 {
+		h.skip--
+		return nil
+	}
+	if r.W < 2*anchorW {
+		return nil
+	}
+	fb := h.fb
+	px := func(row []byte, x int) uint64 { return uint64(binary.LittleEndian.Uint32(row[x*4:]) & 0xffffff) }
+
+	// basePow is hashBase^(anchorW-1), the weight of the pixel that
+	// leaves a rolling window.
+	basePow := uint64(1)
+	for i := 0; i < anchorW-1; i++ {
+		basePow *= hashBase
+	}
+
+	// Index the old picture: every position of every anchorRows-th
+	// row, in an open-addressed table. A hash seen twice is marked
+	// ambiguous and decides nothing.
+	entries := (r.W - anchorW + 1) * (r.H/anchorRows + 1)
+	size := 1024
+	for size < 2*entries {
+		size <<= 1
+	}
+	if cap(h.tabKeys) < size {
+		h.tabKeys = make([]uint64, size)
+		h.tabVals = make([]int32, size)
+	}
+	keys, vals := h.tabKeys[:size], h.tabVals[:size]
+	clear(vals) // 0: empty, -1: ambiguous, else position+1
+	mask := uint64(size - 1)
+	for y := 0; y < r.H; y += anchorRows {
+		row := fb.Pix[(r.Y+y)*fb.Stride+r.X*4:][:r.W*4]
+		var hash uint64
+		edges := 0
+		for x := 0; x < r.W; x++ {
+			if x >= anchorW {
+				hash -= px(row, x-anchorW) * basePow
+				if px(row, x-anchorW) != px(row, x-anchorW+1) {
+					edges--
+				}
+			}
+			hash = hash*hashBase + px(row, x)
+			if x > 0 && px(row, x) != px(row, x-1) {
+				edges++
+			}
+			if x < anchorW-1 || edges < anchorMinEdges {
+				continue
+			}
+			key := hash | 1
+			pos := int32(x-anchorW+1) + 1
+			for i := (key * hashBase) >> 20 & mask; ; i = (i + 1) & mask {
+				if vals[i] == 0 {
+					keys[i], vals[i] = key, pos
+					break
+				}
+				if keys[i] == key {
+					// The same run at another column says
+					// nothing about the distance.
+					if vals[i] != pos {
+						vals[i] = -1
+					}
+					break
+				}
+			}
+		}
+	}
+
+	// Look up runs of the changed rows of the new picture. A hit
+	// gives the horizontal distance only: equal rows above and below
+	// each other make the vertical one ambiguous at this point.
+	type tally struct{ n, minX, maxX int }
+	votes := map[int]*tally{}
+	for y := 0; y < r.H; y++ {
+		if newH[y] == oldH[y] {
+			continue
+		}
+		row := pix[y*stride:][:r.W*4]
+		for x := 0; x+anchorW <= r.W; x += anchorW {
+			var hash uint64
+			edges := 0
+			for i := 0; i < anchorW; i++ {
+				hash = hash*hashBase + px(row, x+i)
+				if i > 0 && px(row, x+i) != px(row, x+i-1) {
+					edges++
+				}
+			}
+			if edges < anchorMinEdges {
+				continue
+			}
+			key := hash | 1
+			for i := (key * hashBase) >> 20 & mask; vals[i] != 0; i = (i + 1) & mask {
+				if keys[i] != key {
+					continue
+				}
+				if vals[i] > 0 {
+					d := int(vals[i]-1) - x
+					t := votes[d]
+					if t == nil {
+						t = &tally{minX: x, maxX: x}
+						votes[d] = t
+					}
+					t.n++
+					t.minX, t.maxX = min(t.minX, x), max(t.maxX, x)
+				}
+				break
+			}
+		}
+	}
+	var best *tally
+	dx := 0
+	for d, t := range votes {
+		if best == nil || t.n > best.n || (t.n == best.n && abs(d) < abs(dx)) {
+			best, dx = t, d
+		}
+	}
+	if best == nil || best.n < moveMinVotes {
+		h.moveMiss()
+		return nil
+	}
+
+	// With the horizontal distance known, the columns that moved are
+	// compared row by row, as for a scroll.
+	x0, x1 := best.minX, best.maxX+anchorW
+	if x0+dx < 0 || x1+dx > r.W {
+		h.moveMiss()
+		return nil
+	}
+	if cap(h.segHashes) < 2*r.H {
+		h.segHashes = make([]uint64, 2*r.H)
+	}
+	oldS, newS := h.segHashes[:r.H], h.segHashes[r.H:2*r.H]
+	for y := 0; y < r.H; y++ {
+		oldS[y] = rowHash(fb.Pix[(r.Y+y)*fb.Stride+(r.X+x0+dx)*4:][:(x1-x0)*4])
+		newS[y] = rowHash(pix[y*stride+x0*4:][:(x1-x0)*4])
+	}
+	dy, first, last, ok := h.voteRows(oldS, newS, func(y int) bool { return newH[y] != oldH[y] })
+	if !ok || (dx == 0 && dy == 0) {
+		h.moveMiss()
+		return nil
+	}
+	// The runs sit on a grid, so the area found stops short of the
+	// edges of what moved. Widen it column by column while nearly
+	// every row agrees.
+	agrees := func(x int) bool {
+		if x < 0 || x >= r.W || x+dx < 0 || x+dx >= r.W {
+			return false
+		}
+		bad := 0
+		for y := first; y <= last; y++ {
+			if px(pix[y*stride:], x) != px(fb.Pix[(r.Y+y+dy)*fb.Stride+r.X*4:], x+dx) {
+				bad++
+			}
+		}
+		return bad*16 <= last-first+1
+	}
+	for agrees(x0 - 1) {
+		x0--
+	}
+	for agrees(x1) {
+		x1++
+	}
+	return &rfb.Copy{
+		Dst:  rfb.Rect{X: r.X + x0, Y: r.Y + first, W: x1 - x0, H: last - first + 1},
+		SrcX: r.X + x0 + dx, SrcY: r.Y + first + dy,
+	}
 }
 
 func abs(v int) int {

@@ -298,3 +298,80 @@ func TestX11Clipboard(t *testing.T) {
 	}
 	r.settle(func() bool { return r.c.Clipboard == fromHost }, "viewer never received the host clipboard")
 }
+
+func TestX11DraggedWindowIsCopied(t *testing.T) {
+	for _, tool := range []string{"xterm", "xdotool"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s is not installed", tool)
+		}
+	}
+	r := newX11Rig(t, "1024x768")
+	xrun(t, r.display, "xsetroot", "-solid", "#224466")
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	term := exec.CommandContext(ctx, "xterm", "-geometry", "60x20+100+100", "-e", "sh", "-c",
+		"for i in $(seq 1 40); do echo line $i of some text that fills the row $((i*7919)); done; sleep 60")
+	term.Env = append(os.Environ(), "DISPLAY="+r.display)
+	if err := term.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { stop(); _ = term.Wait() }()
+
+	var id string
+	for i := 0; id == ""; i++ {
+		if i == 50 {
+			t.Fatal("the terminal window never appeared")
+		}
+		time.Sleep(100 * time.Millisecond)
+		search := exec.Command("xdotool", "search", "--onlyvisible", "--class", "xterm")
+		search.Env = append(os.Environ(), "DISPLAY="+r.display)
+		out, _ := search.Output()
+		id = strings.TrimSpace(strings.Split(string(out), "\n")[0])
+	}
+	time.Sleep(500 * time.Millisecond) // let the text be drawn
+
+	truth, err := OpenDisplay(r.display, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = truth.Close() }()
+	exact := func() bool {
+		pix, stride, err := truth.Grab(rfb.Rect{W: 1024, H: 768})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for y := 0; y < 768; y++ {
+			for x := 0; x < 1024; x++ {
+				a, b := pix[y*stride+x*4:], r.c.Pix[(y*1024+x)*4:]
+				if a[0] != b[0] || a[1] != b[1] || a[2] != b[2] {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	if err := r.c.SetEncodings(-1, rfb.EncTight, rfb.EncCopyRect); err != nil {
+		t.Fatal(err)
+	}
+	update(t, r.c, false)
+	copies := 0
+	follow := func(msg string) {
+		t.Helper()
+		deadline := time.Now().Add(10 * time.Second)
+		for !exact() {
+			if time.Now().After(deadline) {
+				t.Fatal(msg)
+			}
+			copies += update(t, r.c, true).Copies
+		}
+	}
+	follow("first picture never matched the display")
+	for _, to := range [][2]string{{"180", "140"}, {"90", "260"}, {"300", "250"}, {"310", "40"}} {
+		xrun(t, r.display, "xdotool", "windowmove", "--sync", id, to[0], to[1])
+		follow("after moving the window to " + to[0] + "," + to[1] + " the picture differs")
+	}
+	t.Logf("4 window moves, %d sent as copies", copies)
+	if copies < 3 {
+		t.Fatalf("only %d of 4 window moves were sent as copies", copies)
+	}
+}

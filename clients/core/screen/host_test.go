@@ -443,3 +443,91 @@ func TestScrollWithLossyViewerSharpens(t *testing.T) {
 		}
 	}
 }
+
+func TestDraggedWindowIsSentAsACopy(t *testing.T) {
+	cost := func(encs ...int32) (bytes int64, copies int) {
+		r := newRig(t, 1024, 768, HostConfig{})
+		r.b.Fill(rfb.Rect{W: 1024, H: 768}, 0x335577)
+		win := rfb.Rect{X: 200, Y: 240, W: 420, H: 300}
+		terminal(r.b, win, 15, 5)
+		c, conn := r.view(-1, encs...)
+		update(t, c, false)
+		for tries := 0; ; tries++ { // let the painting settle
+			if _, ok := sameRGB(c.Pix, r.screen()); ok {
+				break
+			}
+			if tries > 20 {
+				t.Fatal("first picture never matched")
+			}
+			update(t, c, true)
+		}
+		counter := conn.(interface{ received() int64 })
+		start := counter.received()
+		for _, d := range [][2]int{{37, -21}, {-64, 50}, {5, 0}, {-13, -90}} {
+			r.b.Move(win, d[0], d[1], 0x335577)
+			win.X, win.Y = win.X+d[0], win.Y+d[1]
+			for tries := 0; ; tries++ {
+				copies += update(t, c, true).Copies
+				if at, ok := sameRGB(c.Pix, r.screen()); ok {
+					break
+				} else if tries > 20 {
+					t.Fatalf("after move %v the picture differs at pixel %d", d, at)
+				}
+			}
+		}
+		return counter.received() - start, copies
+	}
+	with, copies := cost(rfb.EncTight, rfb.EncCopyRect)
+	without, none := cost(rfb.EncTight)
+	t.Logf("four drags of a 420x300 window: %d bytes with %d copies, %d bytes without", with, copies, without)
+	if none != 0 {
+		t.Fatal("a copy was sent to a viewer that did not ask for it")
+	}
+	if copies < 3 {
+		t.Fatalf("only %d of 4 moves were sent as copies", copies)
+	}
+	if with*2 > without {
+		t.Fatalf("copies saved too little: %d bytes against %d", with, without)
+	}
+}
+
+func TestMoveSearchBacksOffOnVideo(t *testing.T) {
+	r := newRig(t, 640, 384, HostConfig{})
+	c, _ := r.view(6, rfb.EncTight, rfb.EncCopyRect)
+	update(t, c, false)
+	r.b.Animate(2 * time.Millisecond)
+	for i := 0; i < 40; i++ {
+		if update(t, c, true).Copies != 0 {
+			t.Fatal("changing noise was sent as a copy")
+		}
+	}
+	r.b.StopAnimation()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		update(t, c, true)
+		if _, ok := sameRGB(c.Pix, r.screen()); ok {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("picture never became exact")
+		}
+	}
+}
+
+func BenchmarkDetectMoveMiss(b *testing.B) {
+	s := NewSynthetic(1920, 1080)
+	h := NewHost(s, HostConfig{})
+	r := rfb.Rect{W: 1920, H: 1080}
+	rng := rand.New(rand.NewSource(1)) //nolint:gosec // test data
+	pix := make([]byte, 1920*1080*4)
+	_, _ = rng.Read(pix)
+	oldH, newH := make([]uint64, 1080), make([]uint64, 1080)
+	for i := range newH {
+		newH[i] = uint64(i) + 1
+	}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		h.skip = 0
+		h.detectMove(r, pix, 1920*4, oldH, newH)
+	}
+}

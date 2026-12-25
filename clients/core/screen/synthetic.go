@@ -139,6 +139,33 @@ func (s *Synthetic) Scroll(r rfb.Rect, dy int, rgb uint32) {
 	s.signal()
 }
 
+// Move moves the content of r by dx, dy and fills what it leaves
+// behind with rgb, as a dragged window does. It reports the old and
+// the new place as two damaged areas.
+func (s *Synthetic) Move(r rfb.Rect, dx, dy int, rgb uint32) {
+	s.mu.Lock()
+	full := rfb.Rect{W: s.w, H: s.h}
+	to := rfb.Rect{X: r.X + dx, Y: r.Y + dy, W: r.W, H: r.H}
+	if r.Intersect(full) != r || to.Intersect(full) != to {
+		s.mu.Unlock()
+		return
+	}
+	saved := make([]byte, r.W*r.H*4)
+	for y := 0; y < r.H; y++ {
+		row := s.pix[((r.Y+y)*s.w+r.X)*4:][:r.W*4]
+		copy(saved[y*r.W*4:], row)
+		for o := 0; o < len(row); o += 4 {
+			row[o], row[o+1], row[o+2] = byte(rgb), byte(rgb>>8), byte(rgb>>16)
+		}
+	}
+	for y := 0; y < r.H; y++ {
+		copy(s.pix[((to.Y+y)*s.w+to.X)*4:], saved[y*r.W*4:(y+1)*r.W*4])
+	}
+	s.changes.Damage = append(s.changes.Damage, r, to)
+	s.mu.Unlock()
+	s.signal()
+}
+
 // Resize changes the desktop size and repaints the test card.
 func (s *Synthetic) Resize(w, h int) {
 	s.mu.Lock()
