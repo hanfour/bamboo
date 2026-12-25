@@ -10,5 +10,5 @@ import "fmt"
 // system's own screen sharing service is the host; the bamboo viewer
 // connects to it through the gateway.
 func OpenDisplay(_, _ string) (Backend, error) {
-	return nil, fmt.Errorf("%w: capture is implemented for Linux X11 only", ErrNoDisplay)
+	return nil, fmt.Errorf("%w: capture is implemented for Linux only (X11 and wlroots Wayland)", ErrNoDisplay)
 }

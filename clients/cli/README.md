@@ -99,7 +99,7 @@ Open the desktop of one of your devices from another. Pixels and input go
 device to device inside WireGuard; the controller is not involved.
 
 ```bash
-# On the device to share (Linux with an X11 session):
+# On the device to share (Linux with an X11 session or a wlroots Wayland compositor):
 sudo ./bin/bamboo up --screen ...
 
 # On the device you sit at, with the tunnel up:
@@ -143,8 +143,10 @@ Without a mesh:
 ./bin/bamboo screen capture 100.64.0.7 -o shot.png
 ```
 
-Limits: X11 only on the sharing side (no Wayland yet); sound in the browser
-viewer only. Design and
+Limits: the sharing side needs X11 or a wlroots Wayland compositor such as
+sway or Hyprland (`--screen-display wayland` picks Wayland explicitly; GNOME
+and KDE on Wayland are not supported yet); sound in the browser viewer only.
+Design and
 details: [`docs/design/2026-12-25-screens.md`](../../docs/design/2026-12-25-screens.md).
 
 ## Why root?

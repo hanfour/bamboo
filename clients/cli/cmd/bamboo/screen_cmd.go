@@ -105,7 +105,7 @@ screen is opened directly.`,
 
 func init() {
 	upCmd.Flags().BoolVar(&flagUpScreen, "screen", false, "share this device's desktop with mesh peers (VNC on port 5900, browser viewer on port 54111)")
-	upCmd.Flags().StringVar(&flagUpScreenDisplay, "screen-display", "", "X11 display to share (default: the running desktop session)")
+	upCmd.Flags().StringVar(&flagUpScreenDisplay, "screen-display", "", `display to share: an X11 display such as ":1", "wayland" or "wayland:<socket>" (default: the running desktop session)`)
 	upCmd.Flags().StringVar(&flagScreenMonitor, "screen-monitor", "", `with --screen, share one monitor: its number from 1, its name, or "primary" (default: the whole desktop)`)
 	upCmd.Flags().StringVar(&flagUpScreenXauth, "screen-xauthority", "", "Xauthority file for --screen-display (default: found from the session)")
 	upCmd.Flags().BoolVar(&flagUpScreenViewOnly, "screen-view-only", false, "let peers watch the screen but not control it")
@@ -116,7 +116,7 @@ func init() {
 
 	screenServeCmd.Flags().StringVar(&flagScreenListen, "listen", net.JoinHostPort("127.0.0.1", strconv.Itoa(screen.RFBPort)), `address for VNC clients ("off" to disable)`)
 	screenServeCmd.Flags().StringVar(&flagScreenWeb, "web", net.JoinHostPort("127.0.0.1", strconv.Itoa(screen.WebPort)), `address for the browser viewer ("off" to disable)`)
-	screenServeCmd.Flags().StringVar(&flagScreenDisplay, "display", "", `X11 display to share, or "test" for a test picture`)
+	screenServeCmd.Flags().StringVar(&flagScreenDisplay, "display", "", `display to share: an X11 display such as ":1", "wayland", "wayland:<socket>", or "test" for a test picture`)
 	screenServeCmd.Flags().StringVar(&flagScreenXauth, "xauthority", "", "Xauthority file for --display")
 	screenServeCmd.Flags().StringVar(&flagScreenMonitor, "monitor", "", `share one monitor: its number from 1, its name, or "primary" (default: the whole desktop)`)
 	screenServeCmd.Flags().BoolVar(&flagScreenViewOnly, "view-only", false, "let viewers watch but not control")
