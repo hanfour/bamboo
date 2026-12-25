@@ -297,6 +297,46 @@ func runUp(cmd *cobra.Command, _ []string) error {
 			slog.Info("region hint: using controller-inferred", "region", regionHint)
 		}
 	}
+	// switchRelay opens a session at newURL and moves the device onto
+	// it. It is how the relay changes after start-up, whatever the
+	// reason: the controller prefers another relay, or the connection
+	// to the current one was lost and is opened again.
+	switchRelay := func(ctx context.Context, newURL string) error {
+		// cache.Snapshot returns the controller's current peer set
+		// — this is what we register with the new relay, so a peer
+		// that joined since bring-up also gets a proxy port on
+		// the new relay (and one that left no longer takes one).
+		_, cachedPeers := cache.Snapshot()
+		var newClient *relay.Client
+		var newProxies clientsync.PeerRelayMap
+		err := transition.Apply(ctx, func() (io.Closer, map[string]string, error) {
+			var err error
+			newClient, newProxies, err = openRelayAtURL(daemonCtx, newURL, resp.GetSelf().GetId(), cachedPeers, priv, session, wgPort)
+			return newClient, newProxies, err
+		})
+		if err != nil {
+			return err
+		}
+		// Cancel old fallback, start fresh with new map, close
+		// old client, commit new state. Steps in this order so
+		// the brief overlap (~ms) has both relays alive rather
+		// than neither.
+		relaySess.mu.Lock()
+		if relaySess.fallbackCancel != nil {
+			relaySess.fallbackCancel()
+		}
+		fallbackCtx, fallbackCancel := context.WithCancel(daemonCtx)
+		relaySess.fallbackCancel = fallbackCancel
+		oldClient := relaySess.client
+		relaySess.client = newClient
+		relaySess.url = newURL
+		relaySess.mu.Unlock()
+		go clientsync.RunRelayFallback(fallbackCtx, dev, reapply.bound(), newProxies, time.Now())
+		if oldClient != nil {
+			_ = oldClient.Close()
+		}
+		return nil
+	}
 	onRelaysChanged := func(handlerCtx context.Context, servers []*bamboov1.RelayServer) {
 		if pinned {
 			slog.Info("relays_changed: ignoring (BAMBOO_RELAY_URL pinned by operator)")
@@ -321,41 +361,11 @@ func runUp(cmd *cobra.Command, _ []string) error {
 		}
 		slog.Info("relays_changed: swapping relay",
 			"current", currentURL, "preferred", newURL, "region", picked.GetRegion())
-		// cache.Snapshot returns the controller's current peer set
-		// — this is what we register with the new relay, so a peer
-		// that joined since bring-up also gets a proxy port on
-		// the new relay (and one that left no longer takes one).
-		_, cachedPeers := cache.Snapshot()
-		var newClient *relay.Client
-		var newProxies clientsync.PeerRelayMap
-		err = transition.Apply(handlerCtx, func() (io.Closer, map[string]string, error) {
-			var err error
-			newClient, newProxies, err = openRelayAtURL(daemonCtx, newURL, resp.GetSelf().GetId(), cachedPeers, priv, session, wgPort)
-			return newClient, newProxies, err
-		})
-		if err != nil {
+		if err := switchRelay(handlerCtx, newURL); err != nil {
 			slog.Warn("relays_changed: relay transition failed; staying on current", "err", err)
 			return
 		}
-		// Cancel old fallback, start fresh with new map, close
-		// old client, commit new state. Steps in this order so
-		// the brief overlap (~ms) has both relays alive rather
-		// than neither.
-		relaySess.mu.Lock()
-		if relaySess.fallbackCancel != nil {
-			relaySess.fallbackCancel()
-		}
-		fallbackCtx, fallbackCancel := context.WithCancel(daemonCtx)
-		relaySess.fallbackCancel = fallbackCancel
-		oldClient := relaySess.client
-		relaySess.client = newClient
-		relaySess.url = newURL
-		relaySess.mu.Unlock()
-		go clientsync.RunRelayFallback(fallbackCtx, dev, reapply.bound(), newProxies, time.Now())
-		if oldClient != nil {
-			_ = oldClient.Close()
-		}
-		slog.Info("relays_changed: swap complete", "url", newURL, "peers", len(newProxies))
+		slog.Info("relays_changed: swap complete", "url", newURL)
 	}
 	// Bytes reporter aggregates per-peer wg counters into one cumulative
 	// pair the controller writes as a connection_events bandwidth_sample
@@ -377,6 +387,19 @@ func runUp(cmd *cobra.Command, _ []string) error {
 		relaySess.mu.Unlock()
 		go clientsync.RunRelayFallback(fallbackCtx, dev, reapply.bound(), relayProxies, time.Now())
 	}
+
+	// A relay session does not reconnect by itself. Without this a
+	// relay restart left every relayed peer unreachable until the
+	// process was restarted, and choosing "the same relay again" was
+	// treated as nothing to do.
+	go watchRelay(daemonCtx, func() (<-chan struct{}, string) {
+		relaySess.mu.Lock()
+		defer relaySess.mu.Unlock()
+		if relaySess.client == nil {
+			return nil, ""
+		}
+		return relaySess.client.Done(), relaySess.url
+	}, switchRelay, sleepCtxOK)
 
 	go clientsync.RunEndpointRotation(daemonCtx, reapply.rotate)
 	go clientsync.RunHeartbeat(daemonCtx, heartbeater, resp.GetSelf().GetId(), discover, reportBytes, egress.ActiveHealth)

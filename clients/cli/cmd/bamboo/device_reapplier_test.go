@@ -135,3 +135,38 @@ func TestCompositionConcurrentAuthorityAndRelay(t *testing.T) {
 		t.Fatal("concurrent relay resurrected peer")
 	}
 }
+
+// A new relay session changes where relayed peers go, not which peers
+// are relayed. Replacing the relay used to put every peer onto it.
+func TestReplacingTheRelayKeepsDirectPeersDirect(t *testing.T) {
+	ctx := context.Background()
+	d := &compositionDevice{}
+	direct, relayed, unreachable := wg.PublicKey{1}, wg.PublicKey{2}, wg.PublicKey{3}
+	r := &deviceReapplier{dev: d}
+	cfg := &wg.DeviceConfig{Peers: []wg.PeerConfig{
+		{PublicKey: direct, Endpoint: "198.51.100.1:51820"},
+		{PublicKey: relayed, Endpoint: "198.51.100.2:51820"},
+		{PublicKey: unreachable}, // no endpoint: relay is its only path
+	}}
+	if err := r.Apply(ctx, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.bound().Reapply(ctx, map[string]string{relayed.Base64(): "old-relay:2"}); err != nil {
+		t.Fatal(err)
+	}
+	proxies := map[string]string{
+		direct.Base64():      "new-relay:1",
+		relayed.Base64():     "new-relay:2",
+		unreachable.Base64(): "new-relay:3",
+	}
+	if err := r.replaceRelay(ctx, proxies); err != nil {
+		t.Fatal(err)
+	}
+	got := []string{d.cfg.Peers[0].Endpoint, d.cfg.Peers[1].Endpoint, d.cfg.Peers[2].Endpoint}
+	want := []string{"198.51.100.1:51820", "new-relay:2", "new-relay:3"}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("endpoints %v, want %v", got, want)
+		}
+	}
+}

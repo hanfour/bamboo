@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -100,4 +101,70 @@ func mustResolve(t *testing.T, addr string) *net.UDPAddr {
 		t.Fatalf("resolve %q: %v", addr, err)
 	}
 	return r
+}
+
+// A session ends when the relay goes away, and says so: Done is what
+// lets the owner open a new one. Nothing used to observe it.
+func TestClient_DoneWhenTheRelayGoesAway(t *testing.T) {
+	relaySrv := server.New(server.Options{AllowNoAuth: true})
+	ts := httptest.NewUnstartedServer(http.HandlerFunc(relaySrv.HandleRelay))
+	// A WebSocket is taken over from the HTTP server, which then no
+	// longer closes it; keep the connections to cut them ourselves.
+	conns := &recordingListener{Listener: ts.Listener}
+	ts.Listener = conns
+	ts.Start()
+	defer ts.Close()
+	relayURL := strings.Replace(ts.URL, "http://", "ws://", 1) + "/relay"
+
+	wg, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = wg.Close() }()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	var key [relay.PubKeyLen]byte
+	key[0] = 7
+	c, err := relay.Dial(ctx, relayURL, key, "dev-token", wg.LocalAddr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+
+	select {
+	case <-c.Done():
+		t.Fatal("done while the relay is up")
+	case <-time.After(100 * time.Millisecond):
+	}
+	conns.cut()
+	select {
+	case <-c.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("the session did not end when the relay went away")
+	}
+}
+
+type recordingListener struct {
+	net.Listener
+	mu    sync.Mutex
+	conns []net.Conn
+}
+
+func (l *recordingListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err == nil {
+		l.mu.Lock()
+		l.conns = append(l.conns, c)
+		l.mu.Unlock()
+	}
+	return c, err
+}
+
+func (l *recordingListener) cut() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, c := range l.conns {
+		_ = c.Close()
+	}
 }
