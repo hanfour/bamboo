@@ -484,6 +484,15 @@ type peerHeartbeatRequest struct {
 	// CLI → the controller leaves the health columns unchanged (judged by
 	// staleness only). Present true/false → persisted as healthy/unhealthy.
 	NAT64EgressHealthy *bool `json:"nat64EgressHealthy,omitempty"`
+	// ScreenSharing is whether the peer shares its desktop with the
+	// mesh right now. nil → a client that does not report it; the
+	// column is left as it is.
+	ScreenSharing *bool `json:"screenSharing,omitempty"`
+	// Links is the device's tunnels to other devices, one per peer it
+	// has a recent handshake with. A nil slice means the client does
+	// not report links (older client) and leaves the stored rows
+	// alone; an empty one means no tunnel is up and clears them.
+	Links []peerLinkReport `json:"links"`
 }
 
 type peerHeartbeatResponse struct {
@@ -510,7 +519,7 @@ func (h *HTTPServer) apiPeersHeartbeat(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	var body peerHeartbeatRequest
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<14)).Decode(&body); err != nil {
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<18)).Decode(&body); err != nil {
 		outcome = "denied"
 		writeError(w, http.StatusBadRequest, fmt.Errorf("decode request: %w", err))
 		return
@@ -632,7 +641,20 @@ func (h *HTTPServer) recordHeartbeatSideChannel(r *http.Request, peerID uuid.UUI
 	}
 	doBytes := body.BytesSent > 0 || body.BytesReceived > 0
 	doHealth := body.NAT64EgressHealthy != nil
-	if !doPath && !doBytes && !doHealth {
+	doScreen := body.ScreenSharing != nil
+	doLinks := body.Links != nil
+	var links []repo.LinkReport
+	if doLinks {
+		links = sanitizeLinks(body.Links)
+		// A client that reports links but no path of its own gets one
+		// from them, so the device list and the map agree.
+		if !doPath {
+			if p, ms, ok := summarizeLinks(links); ok {
+				body.ConnectionPath, body.LatencyMs, doPath = p, ms, true
+			}
+		}
+	}
+	if !doPath && !doBytes && !doHealth && !doScreen && !doLinks {
 		return
 	}
 
@@ -678,6 +700,13 @@ func (h *HTTPServer) recordHeartbeatSideChannel(r *http.Request, peerID uuid.UUI
 	// Skip all-zero counters — a peer that hasn't transferred anything
 	// yet would drown the bandwidth time series in noise (§4 P2).
 	if doBytes {
+		// The device row carries the totals so the console can show
+		// traffic without the optional event store.
+		if txErr := db.WithTenant(ctx, h.pool, tenantID, func(q db.Querier) error {
+			return repo.NewPeers(q).SetTraffic(ctx, peerID, clampInt64(body.BytesReceived), clampInt64(body.BytesSent))
+		}); txErr != nil {
+			slog.Warn("set peer traffic", "peer_id", peerID, "err", txErr)
+		}
 		h.logBandwidthSample(ctx, tenantID, peerID, body.ConnectionPath, body.BytesSent, body.BytesReceived)
 	}
 	// nil was already filtered: a non-egress / pre-C3 CLI leaves the
@@ -688,6 +717,37 @@ func (h *HTTPServer) recordHeartbeatSideChannel(r *http.Request, peerID uuid.UUI
 			return repo.NewPeers(q).SetNAT64EgressHealth(ctx, peerID, reported)
 		}); txErr != nil {
 			slog.Warn("set nat64 egress health", "peer_id", peerID, "err", txErr)
+		}
+	}
+	if doLinks {
+		if txErr := db.WithTenant(ctx, h.pool, tenantID, func(q db.Querier) error {
+			l := repo.NewLinks(q)
+			if err := l.Replace(ctx, tenantID, peerID, links); err != nil {
+				return err
+			}
+			// The device's own "last handshake" is the newest of its
+			// tunnels'; a handshake dated in the future is a wrong
+			// clock, not news.
+			var newest time.Time
+			for _, x := range links {
+				if x.LastHandshakeAt != nil && x.LastHandshakeAt.After(newest) && !x.LastHandshakeAt.After(time.Now().Add(time.Minute)) {
+					newest = *x.LastHandshakeAt
+				}
+			}
+			if newest.IsZero() {
+				return nil
+			}
+			return l.TouchHandshake(ctx, peerID, newest)
+		}); txErr != nil {
+			slog.Warn("replace peer links", "peer_id", peerID, "err", txErr)
+		}
+	}
+	if doScreen {
+		sharing := *body.ScreenSharing
+		if txErr := db.WithTenant(ctx, h.pool, tenantID, func(q db.Querier) error {
+			return repo.NewPeers(q).SetScreenSharing(ctx, peerID, sharing)
+		}); txErr != nil {
+			slog.Warn("set screen sharing", "peer_id", peerID, "err", txErr)
 		}
 	}
 }

@@ -49,7 +49,7 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
             'flex h-7 w-7 items-center justify-center rounded-full transition-colors',
             theme === opt
               ? 'bg-[#777]/35 text-bamboo-50'
-              : 'text-bamboo-200/60 hover:text-bamboo-50',
+              : 'text-quiet hover:text-bamboo-50',
           ].join(' ')}
         >
           <Icon kind={opt} />

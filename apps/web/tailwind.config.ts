@@ -49,6 +49,14 @@ const config: Config = {
           900: 'rgb(var(--ink-900) / <alpha-value>)',
           950: 'rgb(var(--ink-950) / <alpha-value>)',
         },
+        // Secondary text. One value that passes WCAG AA on every surface;
+        // use it instead of an opacity on bamboo-200.
+        quiet: 'rgb(var(--quiet) / <alpha-value>)',
+        // Status text, per theme: text-bad, text-warn, text-good.
+        accent: 'rgb(var(--accent) / <alpha-value>)',
+        bad: 'rgb(var(--bad) / <alpha-value>)',
+        warn: 'rgb(var(--warn) / <alpha-value>)',
+        good: 'rgb(var(--good) / <alpha-value>)',
         bamboo: {
           50: 'rgb(var(--bamboo-50) / <alpha-value>)',
           100: 'rgb(var(--bamboo-100) / <alpha-value>)',
@@ -71,6 +79,11 @@ const config: Config = {
       // `font-light tracking-tight`. CJK descenders need a hair
       // more room than Latin-only would suggest.
       fontSize: {
+        // Line heights from the type scale: 12/20, 14/22, 16/26. Tailwind's
+        // defaults (12/16, 14/20) are tighter than 1.5x.
+        xs: ['0.75rem', { lineHeight: '1.25rem' }],
+        sm: ['0.875rem', { lineHeight: '1.375rem' }],
+        base: ['1rem', { lineHeight: '1.625rem' }],
         '5xl': ['3rem', { lineHeight: '1.1' }],
         '6xl': ['3.75rem', { lineHeight: '1.05' }],
       },

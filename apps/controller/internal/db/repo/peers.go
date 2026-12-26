@@ -37,6 +37,32 @@ func NewPeers(pool db.Querier) *Peers {
 	return &Peers{pool: pool}
 }
 
+// A peer has two states side by side, each a column with a CHECK
+// constraint. They are spelled here once; the strings stay what is
+// stored and what goes over the wire.
+//
+//	approval:  pending → approved | rejected
+//	status:    online ↔ offline, or disabled by an admin (it stays
+//	           disabled whatever the device reports)
+const (
+	ApprovalPending  = "pending"
+	ApprovalApproved = "approved"
+	ApprovalRejected = "rejected"
+
+	StatusOnline   = "online"
+	StatusOffline  = "offline"
+	StatusDisabled = "disabled"
+)
+
+// InMesh reports whether the peer takes part in the mesh: an admin
+// approved it and has not disabled it. Whether it is online does not
+// come into it. This is the one question — "may this device act as a
+// member?" — that was asked in several places with the two columns
+// compared by hand, and not always both of them.
+func (p *Peer) InMesh() bool {
+	return p != nil && p.ApprovalStatus == ApprovalApproved && p.Status != StatusDisabled
+}
+
 // Peer is the domain model.
 type Peer struct {
 	ID       uuid.UUID
@@ -96,6 +122,10 @@ type Peer struct {
 	ConnectionPath      *string
 	ConnectionPathAt    *time.Time
 	ConnectionLatencyMs *int32
+
+	// ScreenSharing is true while the peer reports that it shares its
+	// desktop with the mesh (migration 00025). Visibility only.
+	ScreenSharing bool
 
 	// ApprovalStatus is the device-approval lifecycle state. Distinct
 	// from Status (which represents data-plane liveness).
@@ -202,7 +232,7 @@ func (r *Peers) Insert(ctx context.Context, p *Peer) (*Peer, error) {
 		          advertised_routes, approved_routes,
 		          exit_node_capable, exit_node_approved, nat64_egress_capable, nat64_egress_approved, using_exit_node_peer_id,
 		          connection_path, connection_path_at, connection_latency_ms,
-		          nat64_egress_health_status, nat64_egress_health_reason
+		          nat64_egress_health_status, nat64_egress_health_reason, screen_sharing
 	`, p.TenantID, p.UserID, p.Hostname, p.PeerDNSName, p.WireGuardPublicKey,
 		p.IP, ip6Arg, p.OS, p.ClientVersion, p.Status, endpoints,
 		approval, approvedAt, p.ApprovedByUserID).Scan(
@@ -214,7 +244,7 @@ func (r *Peers) Insert(ctx context.Context, p *Peer) (*Peer, error) {
 		&out.AdvertisedRoutes, &out.ApprovedRoutes,
 		&out.ExitNodeCapable, &out.ExitNodeApproved, &out.NAT64EgressCapable, &out.NAT64EgressApproved, &out.UsingExitNodePeerID,
 		&out.ConnectionPath, &out.ConnectionPathAt, &out.ConnectionLatencyMs,
-		&out.NAT64EgressHealthStatus, &out.NAT64EgressHealthReason,
+		&out.NAT64EgressHealthStatus, &out.NAT64EgressHealthReason, &out.ScreenSharing,
 	)
 	if err != nil {
 		return nil, err
@@ -244,7 +274,7 @@ func (r *Peers) GetByID(ctx context.Context, id uuid.UUID) (*Peer, error) {
 		       peers.advertised_routes, peers.approved_routes,
 		       peers.exit_node_capable, peers.exit_node_approved, peers.nat64_egress_capable, peers.nat64_egress_approved, peers.using_exit_node_peer_id,
 		       peers.connection_path, peers.connection_path_at, peers.connection_latency_ms,
-		       peers.nat64_egress_health_status, peers.nat64_egress_health_reason
+		       peers.nat64_egress_health_status, peers.nat64_egress_health_reason, peers.screen_sharing
 		FROM peers
 		LEFT JOIN users ON users.id = peers.user_id AND users.deleted_at IS NULL
 		WHERE peers.id = $1
@@ -259,7 +289,7 @@ func (r *Peers) GetByID(ctx context.Context, id uuid.UUID) (*Peer, error) {
 		&p.AdvertisedRoutes, &p.ApprovedRoutes,
 		&p.ExitNodeCapable, &p.ExitNodeApproved, &p.NAT64EgressCapable, &p.NAT64EgressApproved, &p.UsingExitNodePeerID,
 		&p.ConnectionPath, &p.ConnectionPathAt, &p.ConnectionLatencyMs,
-		&p.NAT64EgressHealthStatus, &p.NAT64EgressHealthReason,
+		&p.NAT64EgressHealthStatus, &p.NAT64EgressHealthReason, &p.ScreenSharing,
 	)
 	if err != nil {
 		return nil, asNotFound(err)
@@ -374,7 +404,7 @@ func (r *Peers) FindByPubKey(ctx context.Context, tenantID uuid.UUID, pubKey str
 		       advertised_routes, approved_routes,
 		       exit_node_capable, exit_node_approved, nat64_egress_capable, nat64_egress_approved, using_exit_node_peer_id,
 		       connection_path, connection_path_at, connection_latency_ms,
-		       nat64_egress_health_status, nat64_egress_health_reason
+		       nat64_egress_health_status, nat64_egress_health_reason, screen_sharing
 		FROM peers
 		WHERE tenant_id = $1 AND wireguard_public_key = $2
 	`, tenantID, pubKey).Scan(
@@ -387,7 +417,7 @@ func (r *Peers) FindByPubKey(ctx context.Context, tenantID uuid.UUID, pubKey str
 		&p.AdvertisedRoutes, &p.ApprovedRoutes,
 		&p.ExitNodeCapable, &p.ExitNodeApproved, &p.NAT64EgressCapable, &p.NAT64EgressApproved, &p.UsingExitNodePeerID,
 		&p.ConnectionPath, &p.ConnectionPathAt, &p.ConnectionLatencyMs,
-		&p.NAT64EgressHealthStatus, &p.NAT64EgressHealthReason,
+		&p.NAT64EgressHealthStatus, &p.NAT64EgressHealthReason, &p.ScreenSharing,
 	)
 	if err != nil {
 		return nil, asNotFound(err)
@@ -413,7 +443,7 @@ func (r *Peers) ListByTenant(ctx context.Context, tenantID uuid.UUID) ([]*Peer, 
 		       peers.advertised_routes, peers.approved_routes,
 		       peers.exit_node_capable, peers.exit_node_approved, peers.nat64_egress_capable, peers.nat64_egress_approved, peers.using_exit_node_peer_id,
 		       peers.connection_path, peers.connection_path_at, peers.connection_latency_ms,
-		       peers.nat64_egress_health_status, peers.nat64_egress_health_reason
+		       peers.nat64_egress_health_status, peers.nat64_egress_health_reason, peers.screen_sharing
 		FROM peers
 		LEFT JOIN users ON users.id = peers.user_id AND users.deleted_at IS NULL
 		WHERE peers.tenant_id = $1
@@ -439,7 +469,7 @@ func (r *Peers) ListByTenant(ctx context.Context, tenantID uuid.UUID) ([]*Peer, 
 			&p.AdvertisedRoutes, &p.ApprovedRoutes,
 			&p.ExitNodeCapable, &p.ExitNodeApproved, &p.NAT64EgressCapable, &p.NAT64EgressApproved, &p.UsingExitNodePeerID,
 			&p.ConnectionPath, &p.ConnectionPathAt, &p.ConnectionLatencyMs,
-			&p.NAT64EgressHealthStatus, &p.NAT64EgressHealthReason,
+			&p.NAT64EgressHealthStatus, &p.NAT64EgressHealthReason, &p.ScreenSharing,
 		); err != nil {
 			return nil, err
 		}
@@ -827,6 +857,19 @@ func (r *Peers) SetNAT64EgressStale(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+// SetScreenSharing records whether the peer currently shares its
+// desktop, as it reported on heartbeat. The row is written only when
+// the value changes, so a steady heartbeat costs no write.
+func (r *Peers) SetScreenSharing(ctx context.Context, id uuid.UUID, sharing bool) error {
+	_, err := r.pool.Exec(ctx, `
+		UPDATE peers
+		   SET screen_sharing = $2,
+		       updated_at     = now()
+		 WHERE id = $1 AND screen_sharing IS DISTINCT FROM $2
+	`, id, sharing)
+	return err
+}
+
 // SetNAT64EgressHealth persists the egress translator's self-reported
 // health (NAT64 Phase C3). reported=true → status "healthy" / reason
 // cleared; false → "unhealthy" / reason "translator down". A side-channel
@@ -1125,4 +1168,21 @@ func (r *Peers) UsedIPs(ctx context.Context, tenantID uuid.UUID) ([]string, erro
 		ips = append(ips, ip)
 	}
 	return ips, rows.Err()
+}
+
+// IsAddressTaken reports whether err is the insert of a peer losing
+// the race for a mesh address: another registration in the same
+// tenant took it between the read of the used addresses and the
+// insert. The caller can run its transaction again.
+func IsAddressTaken(err error) bool {
+	return isUniqueViolation(err, "peers_tenant_ip_unique") || isUniqueViolation(err, "peers_tenant_ip6_unique")
+}
+
+// SetTraffic stores the totals a device reports about itself on
+// heartbeat: bytes received and sent over all its tunnels since its
+// interface came up. Like SyncWGState it overwrites: the counters
+// start again when the interface does.
+func (r *Peers) SetTraffic(ctx context.Context, id uuid.UUID, rxBytes, txBytes int64) error {
+	_, err := r.pool.Exec(ctx, `UPDATE peers SET rx_bytes = $2, tx_bytes = $3 WHERE id = $1`, id, rxBytes, txBytes)
+	return err
 }

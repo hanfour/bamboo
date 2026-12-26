@@ -30,14 +30,14 @@ export function AuditExportCard() {
     <div className="space-y-3 rounded-2xl p-4 bg-ink-900">
       <div className="space-y-1">
         <h3 className="text-sm font-medium text-bamboo-50">{t('title')}</h3>
-        <p className="text-sm text-bamboo-200/70">{t('description')}</p>
+        <p className="text-sm text-quiet">{t('description')}</p>
       </div>
       <div className="flex flex-wrap gap-2">
         <DownloadButton onClick={() => download(null)} label={t('range.last7d')} />
         <DownloadButton onClick={() => download(30)} label={t('range.last30d')} />
         <DownloadButton onClick={() => download(90)} label={t('range.last90d')} />
       </div>
-      <p className="text-xs text-bamboo-200/50">{t('hint')}</p>
+      <p className="text-xs text-quiet">{t('hint')}</p>
     </div>
   );
 }

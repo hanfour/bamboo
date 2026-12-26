@@ -2,8 +2,10 @@
 
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useRef, useState, useTransition } from 'react';
+import { useDialogA11y } from '@/hooks/useDialogA11y';
 import { useTranslations } from 'next-intl';
+import { useCopy } from '@/hooks/useCopy';
 import { mintAPITokenAction, revokeAPITokenAction } from '@/lib/actions';
 import type { APIToken, APITokenScope } from '@/lib/types';
 
@@ -32,7 +34,7 @@ export function APITokensView({ tokens }: { tokens: APIToken[] }) {
   return (
     <div className="space-y-4">
       {error && (
-        <div className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-red-400">
+        <div className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-bad">
           {t('errorPrefix')} {error}
         </div>
       )}
@@ -62,7 +64,7 @@ export function APITokensView({ tokens }: { tokens: APIToken[] }) {
       )}
 
       {tokens.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-bamboo-200/60">
+        <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-quiet">
           {t('empty')}
         </p>
       ) : (
@@ -188,11 +190,11 @@ function FormField({
 }) {
   return (
     <div className="space-y-1">
-      <label className="block text-xs font-medium uppercase tracking-wide text-bamboo-200/60">
+      <label className="block text-xs font-medium uppercase tracking-wide text-quiet">
         {label}
       </label>
       {children}
-      {hint && <p className="text-xs text-bamboo-200/50">{hint}</p>}
+      {hint && <p className="text-xs text-quiet">{hint}</p>}
     </div>
   );
 }
@@ -235,15 +237,15 @@ function TokenRow({ token, onError }: { token: APIToken; onError: (msg: string |
             <span className="font-medium text-bamboo-50">{token.name}</span>
             <StatusBadge status={status} />
             {token.scope === 'read-only' && (
-              <span className="rounded-sm border border-bamboo-200/30 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-bamboo-200/70">
+              <span className="rounded-sm border border-bamboo-200/30 px-1.5 py-0.5 text-xs font-medium uppercase tracking-wide text-quiet">
                 {t('row.readOnly')}
               </span>
             )}
           </div>
           {token.description && (
-            <p className="text-xs text-bamboo-200/70">{token.description}</p>
+            <p className="text-xs text-quiet">{token.description}</p>
           )}
-          <p className="text-xs text-bamboo-200/50">
+          <p suppressHydrationWarning className="text-xs text-quiet">
             {t('row.created', { when: formatRelative(token.createdAt) })}
             {token.lastUsedAt && ` · ${t('row.lastUsed', { when: formatRelative(token.lastUsedAt) })}`}
             {token.expiresAt && ` · ${t('row.expires', { when: formatRelative(token.expiresAt) })}`}
@@ -257,7 +259,7 @@ function TokenRow({ token, onError }: { token: APIToken; onError: (msg: string |
                   type="button"
                   onClick={doRevoke}
                   disabled={pending}
-                  className="rounded border border-red-900/50 bg-red-900/20 px-2.5 py-1 text-xs font-medium text-red-300 transition-colors hover:bg-red-900/30 disabled:opacity-50"
+                  className="rounded border border-red-900/50 bg-red-900/20 px-2.5 py-1 text-xs font-medium text-bad transition-colors hover:bg-red-900/30 disabled:opacity-50"
                 >
                   {t('actions.confirmRevoke')}
                 </button>
@@ -275,7 +277,7 @@ function TokenRow({ token, onError }: { token: APIToken; onError: (msg: string |
                 type="button"
                 onClick={() => setConfirmDelete(true)}
                 disabled={pending}
-                className="rounded-full bg-[#777]/20 px-2.5 py-1 text-xs text-bamboo-200/70 transition-colors hover:bg-red-500/15 hover:text-red-400 disabled:opacity-50"
+                className="rounded-full bg-[#777]/20 px-2.5 py-1 text-xs text-quiet transition-colors hover:bg-red-500/15 hover:text-red-400 disabled:opacity-50"
               >
                 {t('actions.revoke')}
               </button>
@@ -290,14 +292,14 @@ function StatusBadge({ status }: { status: TokenStatus }) {
   const t = useTranslations('apiTokens.status');
   const styles: Record<TokenStatus, string> = {
     active:
-      'border-emerald-700/40 bg-emerald-900/20 text-emerald-300',
-    pending: 'border-bamboo-200/30 text-bamboo-200/60',
-    expired: 'border-amber-700/40 bg-amber-900/20 text-amber-300',
-    revoked: 'border-ink-700 bg-ink-800 text-bamboo-200/60',
+      'border-emerald-700/40 bg-emerald-900/20 text-good',
+    pending: 'border-bamboo-200/30 text-quiet',
+    expired: 'border-amber-700/40 bg-amber-900/20 text-warn',
+    revoked: 'border-ink-700 bg-ink-800 text-quiet',
   };
   return (
     <span
-      className={`rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide ${styles[status]}`}
+      className={`rounded border px-1.5 py-0.5 text-xs font-medium uppercase tracking-wide ${styles[status]}`}
     >
       {t(status)}
     </span>
@@ -332,17 +334,18 @@ function formatRelative(iso: string): string {
 // (same convention as WebhooksView's secret modal).
 function TokenRevealModal({ minted, onClose }: { minted: MintedToken; onClose: () => void }) {
   const t = useTranslations('apiTokens.secretModal');
-  const [copied, setCopied] = useState(false);
+  const tc = useTranslations('common');
+  const { copied, failed, copy: copyText } = useCopy();
+  const copy = () => void copyText(minted.token);
 
-  function copy() {
-    void navigator.clipboard.writeText(minted.token).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
-  }
+  // Focus moves into the dialog and stays there, and the page behind
+  // does not scroll; Esc is left alone, since the secret is shown once.
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialogA11y({ open: true, onClose, panelRef, trapTab: true, closeOnEscape: false });
 
   return (
     <div
+      ref={panelRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="api-token-secret-title"
@@ -352,25 +355,25 @@ function TokenRevealModal({ minted, onClose }: { minted: MintedToken; onClose: (
         <h2 id="api-token-secret-title" className="text-lg font-medium text-bamboo-50">
           {t('title')}
         </h2>
-        <p className="text-sm text-bamboo-200/70">{t('description')}</p>
+        <p className="text-sm text-quiet">{t('description')}</p>
         <div className="space-y-1">
-          <label className="block text-xs font-medium uppercase tracking-wide text-bamboo-200/60">
+          <label className="block text-xs font-medium uppercase tracking-wide text-quiet">
             {t('nameLabel')}
           </label>
           <p className="text-sm text-bamboo-100">{minted.name}</p>
         </div>
         <div className="space-y-1">
-          <label className="block text-xs font-medium uppercase tracking-wide text-bamboo-200/60">
+          <label className="block text-xs font-medium uppercase tracking-wide text-quiet">
             {t('tokenLabel')}
           </label>
           <code className="block break-all rounded border border-amber-900/50 bg-amber-900/20 px-2 py-1.5 font-mono text-xs text-amber-100">
             {minted.token}
           </code>
-          <p className="text-xs text-amber-300/80">{t('warning')}</p>
+          <p className="text-xs text-warn">{t('warning')}</p>
         </div>
-        <div className="rounded-lg p-3 text-xs text-bamboo-200/70 bg-ink-900">
+        <div className="rounded-lg p-3 text-xs text-quiet bg-ink-900">
           <p className="mb-1 font-medium text-bamboo-100">{t('usageLabel')}</p>
-          <code className="block break-all font-mono text-[11px] text-bamboo-100">
+          <code className="block break-all font-mono text-xs text-bamboo-100">
             curl -H &quot;Authorization: Bearer {minted.token}&quot; …
           </code>
         </div>
@@ -380,7 +383,7 @@ function TokenRevealModal({ minted, onClose }: { minted: MintedToken; onClose: (
             onClick={copy}
             className="rounded-full bg-[#777]/20 px-4 py-1.5 text-[13px] text-bamboo-100 transition-colors hover:bg-[#777]/30 hover:text-bamboo-50"
           >
-            {copied ? t('copied') : t('copy')}
+            {copied ? t('copied') : failed ? tc('copyFailed') : t('copy')}
           </button>
           <button
             type="button"

@@ -88,7 +88,7 @@ export function FetchErrorState({
  >
  <RetryButton label={t('unreachable.retry')} />
  {message ? (
- <p className="mt-2 font-mono text-xs text-bamboo-200/40">{message}</p>
+ <p className="mt-2 font-mono text-xs text-quiet">{message}</p>
  ) : null}
  </ErrorCard>
  );
@@ -119,7 +119,7 @@ function ErrorCard({
  <div className="flex items-start gap-3">
  <span
  aria-hidden
- className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center text-bamboo-200/60"
+ className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center text-quiet"
  >
  {icon}
  </span>
@@ -127,7 +127,7 @@ function ErrorCard({
  <h2 className="text-base font-medium tracking-tight text-bamboo-50">
  {title}
  </h2>
- <p className="mt-1 text-sm text-bamboo-200/70">{body}</p>
+ <p className="mt-1 text-sm text-quiet">{body}</p>
  {children ? <div className="mt-4">{children}</div> : null}
  </div>
  </div>

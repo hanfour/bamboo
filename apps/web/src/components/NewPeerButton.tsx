@@ -2,13 +2,23 @@
 
 'use client';
 
-import { useRef, useState, useTransition } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { QRCodeSVG } from 'qrcode.react';
+import { useCopy } from '@/hooks/useCopy';
+import dynamic from 'next/dynamic';
 import { mintPreAuthKeyAction } from '@/lib/actions';
 import { parseTagList } from '@/lib/tags';
 import { agentPrompt, installCommand } from '@/lib/install';
 import { useDialogA11y } from '@/hooks/useDialogA11y';
+import { useSecretDialog } from '@/hooks/useSecretDialog';
+
+// The QR code is drawn only after a key has been created, so its
+// library is fetched then and not with the devices page. The box keeps
+// the code's size meanwhile, so nothing moves when it arrives.
+const QRCodeSVG = dynamic(() => import('qrcode.react').then((m) => m.QRCodeSVG), {
+ ssr: false,
+ loading: () => <div aria-hidden style={{ width: 180, height: 180 }} />,
+});
 
 // NewPeerButton wraps the /peers header's"新增節點" button with a
 // modal that mints a pre-auth key and shows the connect info once.
@@ -22,44 +32,37 @@ import { useDialogA11y } from '@/hooks/useDialogA11y';
 // to mint a new key.
 export function NewPeerButton({ tenantSlug }: { tenantSlug: string }) {
  const t = useTranslations('peers.newPeer');
- const [open, setOpen] = useState(false);
+ // closed → form → submitting → revealed; see lib/secretDialog.
+ const dlg = useSecretDialog<{ secret: string; description: string; singleUse: boolean }>(t('requestFailed'));
  const [description, setDescription] = useState('');
  const [reusable, setReusable] = useState(false);
  const [autoApprove, setAutoApprove] = useState(false);
  const [tags, setTags] = useState('');
- const [pending, startTransition] = useTransition();
- const [error, setError] = useState<string | null>(null);
- const [result, setResult] = useState<{ secret: string; description: string } | null>(null);
+ const state = dlg.state;
 
- function close() {
- setOpen(false);
- // Defer reset until the close transition has had a chance to
- // run, so users don't see the form briefly flash before the
- // modal hides.
- setTimeout(() => {
+ // The form starts empty each time the dialog is opened.
+ function open() {
  setDescription('');
  setReusable(false);
  setAutoApprove(false);
  setTags('');
- setError(null);
- setResult(null);
- }, 200);
+ dlg.open();
  }
 
  function submit() {
- setError(null);
- startTransition(async () => {
+ // What the key is goes with the key: the form may be reset before
+ // the answer is on the screen.
+ const singleUse = !reusable;
+ void dlg.submit(async () => {
  const res = await mintPreAuthKeyAction({
  description,
  reusable,
  autoApprove,
  tags: parseTagList(tags),
  });
- if (res.ok) {
- setResult({ secret: res.secret, description: res.description });
- } else {
- setError(res.error);
- }
+ return res.ok
+ ? { ok: true, result: { secret: res.secret, description: res.description, singleUse } }
+ : { ok: false, error: res.error };
  });
  }
 
@@ -67,20 +70,20 @@ export function NewPeerButton({ tenantSlug }: { tenantSlug: string }) {
  <>
  <button
  type="button"
- onClick={() => setOpen(true)}
+ onClick={open}
  className="rounded-full bg-bamboo-50 px-4 py-1.5 text-[13px] font-medium text-ink-950 transition-colors hover:bg-bamboo-100"
  >
  {t('button')}
  </button>
- {open && (
- <Modal onClose={close} title={result ? t('resultTitle') : t('formTitle')}>
- {result ? (
+ {state.kind !== 'closed' && (
+ <Modal onClose={dlg.dismiss} title={state.kind === 'revealed' ? t('resultTitle') : t('formTitle')}>
+ {state.kind === 'revealed' ? (
  <ResultView
  tenantSlug={tenantSlug}
- singleUse={!reusable}
- secret={result.secret}
- description={result.description}
- onDone={close}
+ singleUse={state.result.singleUse}
+ secret={state.result.secret}
+ description={state.result.description}
+ onDone={dlg.close}
  />
  ) : (
  <FormView
@@ -88,14 +91,14 @@ export function NewPeerButton({ tenantSlug }: { tenantSlug: string }) {
  reusable={reusable}
  autoApprove={autoApprove}
  tags={tags}
- pending={pending}
- error={error}
+ pending={state.kind === 'submitting'}
+ error={state.kind === 'form' ? state.error : null}
  onDescriptionChange={setDescription}
  onTagsChange={setTags}
  onReusableChange={setReusable}
  onAutoApproveChange={setAutoApprove}
  onSubmit={submit}
- onCancel={close}
+ onCancel={dlg.close}
  />
  )}
  </Modal>
@@ -183,7 +186,7 @@ function FormView({
  }}
  className="space-y-4"
  >
- <p className="text-sm text-bamboo-200/70">{t('formHint')}</p>
+ <p className="text-sm text-quiet">{t('formHint')}</p>
 
  <label className="block space-y-1 text-sm">
  <span className="text-bamboo-100">{t('descriptionLabel')}</span>
@@ -208,7 +211,7 @@ function FormView({
  className="w-full rounded border border-bamboo-200/30 bg-ink-950 px-2 py-1.5 text-sm text-bamboo-50 outline-none focus:border-bamboo-300 focus:ring-1 focus:ring-bamboo-300 dark:bg-ink-900 dark:text-bamboo-50"
  />
  </label>
- <p className="-mt-2 text-xs text-bamboo-200/60">{t('tagsHint')}</p>
+ <p className="-mt-2 text-xs text-quiet">{t('tagsHint')}</p>
 
  <label className="flex items-center gap-2 text-sm">
  <input
@@ -219,7 +222,7 @@ function FormView({
  />
  <span className="text-bamboo-100">{t('reusableLabel')}</span>
  </label>
- <p className="-mt-2 text-xs text-bamboo-200/60">{t('reusableHint')}</p>
+ <p className="-mt-2 text-xs text-quiet">{t('reusableHint')}</p>
 
  <label className="flex items-center gap-2 text-sm">
  <input
@@ -230,7 +233,7 @@ function FormView({
  />
  <span className="text-bamboo-100">{t('autoApproveLabel')}</span>
  </label>
- <p className="-mt-2 text-xs text-bamboo-200/60">{t('autoApproveHint')}</p>
+ <p className="-mt-2 text-xs text-quiet">{t('autoApproveHint')}</p>
 
  {error && (
  <div className="rounded-md border border-red-300 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:text-red-400">
@@ -297,7 +300,7 @@ function ResultView({
  {t('resultHint')}
  </p>
  {description && (
- <p className="text-xs text-bamboo-200/60">
+ <p className="text-xs text-quiet">
  {t('descriptionLabel')}: <span className="font-medium">{description}</span>
  </p>
  )}
@@ -311,18 +314,18 @@ function ResultView({
  aria-label={t('qrLabel')}
  />
  </div>
- <p className="text-center text-xs text-bamboo-200/60">{t('qrHint')}</p>
+ <p className="text-center text-xs text-quiet">{t('qrHint')}</p>
  </div>
 
  <div className="space-y-2">
  <CopyableField label={t('linuxCommand')} value={installCommand(controllerURL, secret)} mono secret />
- <p className="text-xs text-bamboo-200/60">{t('linuxHint')}</p>
+ <p className="text-xs text-quiet">{t('linuxHint')}</p>
  <CopyableField label={t('agentPrompt')} value={agentPrompt(controllerURL, secret, singleUse)} multiline />
- <p className="text-xs text-bamboo-200/60">{t('agentHint')}</p>
+ <p className="text-xs text-quiet">{t('agentHint')}</p>
  </div>
 
  <details className="space-y-2 text-sm">
- <summary className="cursor-pointer select-none text-xs uppercase tracking-wide text-bamboo-200/60 hover:text-bamboo-100 dark:text-bamboo-200/40 dark:hover:text-bamboo-100">
+ <summary className="cursor-pointer select-none text-xs uppercase tracking-wide text-quiet hover:text-bamboo-100 dark:text-quiet dark:hover:text-bamboo-100">
  {t('manualFieldsToggle')}
  </summary>
  <div className="space-y-2 pt-2">
@@ -363,22 +366,13 @@ function CopyableField({
  multiline?: boolean;
 }) {
  const t = useTranslations('peers.newPeer');
- const [copied, setCopied] = useState(false);
-
- async function copy() {
- try {
- await navigator.clipboard.writeText(value);
- setCopied(true);
- setTimeout(() => setCopied(false), 1500);
- } catch {
- // Clipboard API can fail in non-secure contexts; the value
- // is still visible for manual copy, no need to alert.
- }
- }
+ const tc = useTranslations('common');
+ const { copied, failed, copy: copyText } = useCopy();
+ const copy = () => void copyText(value);
 
  return (
  <div className="space-y-1">
- <label className="text-xs uppercase tracking-wide text-bamboo-200/60">
+ <label className="text-xs uppercase tracking-wide text-quiet">
  {label}
  </label>
  <div className="flex gap-2">
@@ -406,7 +400,7 @@ function CopyableField({
  onClick={copy}
  className="rounded border border-bamboo-200/30 px-2 text-xs text-bamboo-100 hover:bg-zinc-50 dark:text-bamboo-100"
  >
- {copied ? t('copied') : t('copy')}
+ {copied ? t('copied') : failed ? tc('copyFailed') : t('copy')}
  </button>
  </div>
  </div>

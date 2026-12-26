@@ -3,7 +3,9 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { useCopy } from '@/hooks/useCopy';
 import {
   rollbackPolicyAction,
   setPolicyAction,
@@ -11,6 +13,7 @@ import {
   validatePolicyAction,
 } from '@/lib/actions';
 import { lineDiff, type DiffRow } from '@/lib/lineDiff';
+import { isDirty, isStale, rebase, startDraft, type AclDraft } from '@/lib/aclDraft';
 import type { PolicyHistoryRow, PolicySimulation } from '@/lib/types';
 
 // AclEditor is the issue-#134 tabbed editor for the tenant ACL.
@@ -45,8 +48,10 @@ export function AclEditor({
   revisions: PolicyHistoryRow[];
 }) {
   const [tab, setTab] = useState<Tab>('source');
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(hclSource);
+  // The draft carries the revision it was started from; see aclDraft.
+  const tEdit = useTranslations('acl.editor');
+  const [draft, setDraft] = useState<AclDraft>(null);
+  const editing = draft !== null;
 
   return (
     <section className="space-y-4">
@@ -60,14 +65,12 @@ export function AclEditor({
         <SourceTab
           hclSource={hclSource}
           revision={revision}
-          editing={editing}
-          setEditing={setEditing}
           draft={draft}
           setDraft={setDraft}
         />
       )}
       {tab === 'preview' && (
-        <PreviewTab hclSource={editing ? draft : hclSource} editing={editing} />
+        <PreviewTab hclSource={draft ? draft.text : hclSource} editing={editing} />
       )}
       {tab === 'versions' && (
         <VersionsTab
@@ -79,8 +82,10 @@ export function AclEditor({
       {tab === 'examples' && (
         <ExamplesTab
           onLoad={(code) => {
-            setDraft(code);
-            setEditing(true);
+            // An example replaces what is being written; ask first
+            // when that would lose work.
+            if (isDirty(draft, hclSource) && draft?.text !== code && !window.confirm(tEdit('replaceDraft'))) return;
+            setDraft(startDraft(code, revision));
             setTab('source');
           }}
         />
@@ -123,12 +128,12 @@ function TabBar({
             onClick={() => onChange(it.id)}
             className={[
               'h-8 rounded-full px-4 text-[13px] transition-colors',
-              active ? 'bg-[#777]/25 text-bamboo-50' : 'text-bamboo-200/60 hover:text-bamboo-50',
+              active ? 'bg-[#777]/25 text-bamboo-50' : 'text-quiet hover:text-bamboo-50',
             ].join(' ')}
           >
             {it.label}
             {it.badge && (
-              <span className="ml-2 rounded bg-bamboo-300/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-bamboo-300">
+              <span className="ml-2 rounded bg-bamboo-300/15 px-1.5 py-0.5 text-xs font-medium uppercase tracking-wide text-bamboo-300">
                 {it.badge}
               </span>
             )}
@@ -142,19 +147,16 @@ function TabBar({
 function SourceTab({
   hclSource,
   revision,
-  editing,
-  setEditing,
   draft,
   setDraft,
 }: {
   hclSource: string;
   revision: number;
-  editing: boolean;
-  setEditing: (e: boolean) => void;
-  draft: string;
-  setDraft: (s: string) => void;
+  draft: AclDraft;
+  setDraft: (d: AclDraft) => void;
 }) {
   const tEdit = useTranslations('acl.editor');
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<{ msg: string; stale: boolean } | null>(null);
   const [validation, setValidation] = useState<{ ok: boolean; rules?: number; error?: string } | null>(null);
@@ -163,38 +165,51 @@ function SourceTab({
     setError(null);
     setValidation(null);
     startTransition(async () => {
-      const r = await validatePolicyAction(draft);
+      if (!draft) return;
+      const r = await validatePolicyAction(draft.text);
       setValidation(r.ok ? { ok: true, rules: r.rules } : { ok: false, error: r.error });
     });
   }
 
   function save() {
+    if (!draft) return;
     setError(null);
+    setValidation(null);
     startTransition(async () => {
-      const res = await setPolicyAction({ hclSource: draft, expectedRevision: revision });
+      // The revision the draft was started from, not the page's
+      // current one: the controller refuses the save when the policy
+      // changed in between.
+      const res = await setPolicyAction({ hclSource: draft.text, expectedRevision: draft.base });
       if (res.ok) {
-        setEditing(false);
-        setValidation(null);
+        setDraft(null);
       } else {
         setError({ msg: res.error, stale: Boolean(res.staleRevision) });
+        // Fetch the policy that won, so it can be compared and the
+        // draft moved onto it by decision.
+        if (res.staleRevision) router.refresh();
       }
     });
   }
 
   function cancel() {
-    setEditing(false);
-    setDraft(hclSource);
+    setDraft(null);
     setError(null);
     setValidation(null);
   }
 
-  if (!editing) {
+  const stale = isStale(draft, revision) || Boolean(error?.stale);
+
+  if (!draft) {
     return (
       <div className="space-y-2">
         <div className="flex items-center justify-end">
           <button
             type="button"
-            onClick={() => setEditing(true)}
+            onClick={() => {
+              setError(null);
+              setValidation(null);
+              setDraft(startDraft(hclSource, revision));
+            }}
             className="rounded-full bg-[#777]/20 px-4 py-1.5 text-[13px] font-medium text-bamboo-100 transition-colors hover:bg-[#777]/30 hover:text-bamboo-50"
           >
             {tEdit('edit')}
@@ -229,15 +244,19 @@ function SourceTab({
         <button
           type="button"
           onClick={save}
-          disabled={pending || draft === hclSource}
+          disabled={pending || stale || !isDirty(draft, hclSource)}
           className="rounded-full bg-bamboo-50 px-4 py-1.5 text-[13px] font-medium text-ink-950 transition-colors hover:bg-bamboo-100 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {pending ? tEdit('working') : tEdit('save')}
         </button>
       </div>
       <textarea
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
+        value={draft.text}
+        onChange={(e) => {
+          // A verdict is about the text it was given.
+          setValidation(null);
+          setDraft({ text: e.target.value, base: draft.base });
+        }}
         spellCheck={false}
         disabled={pending}
         placeholder={tEdit('placeholder')}
@@ -249,20 +268,40 @@ function SourceTab({
         </div>
       )}
       {validation && !validation.ok && (
-        <div className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-red-400">
+        <div className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-bad">
           {tEdit('errorPrefix')}{' '}
           <code className="font-mono text-xs">{validation.error}</code>
         </div>
       )}
-      {error && (
-        <div className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-red-400">
-          {error.stale ? (
-            tEdit('staleRevision')
-          ) : (
-            <>
-              {tEdit('errorPrefix')} <code className="font-mono text-xs">{error.msg}</code>
-            </>
-          )}
+      {stale && (
+        <div role="alert" className="space-y-2 rounded-md border border-amber-700/50 px-3 py-2 text-sm text-warn">
+          <p>{tEdit('staleRevision')}</p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={cancel}
+              disabled={pending}
+              className="rounded-full bg-[#777]/20 px-3 py-1 text-[13px] text-bamboo-100 hover:bg-[#777]/30 disabled:opacity-50"
+            >
+              {tEdit('staleDiscard')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setDraft(rebase(draft, revision));
+              }}
+              disabled={pending || isStale(draft, revision) === false}
+              className="rounded-full bg-[#777]/20 px-3 py-1 text-[13px] text-bamboo-100 hover:bg-[#777]/30 disabled:opacity-50"
+            >
+              {tEdit('staleKeep')}
+            </button>
+          </div>
+        </div>
+      )}
+      {error && !error.stale && (
+        <div role="alert" className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-bad">
+          {tEdit('errorPrefix')} <code className="font-mono text-xs">{error.msg}</code>
         </div>
       )}
     </div>
@@ -294,7 +333,7 @@ function PreviewTab({ hclSource, editing }: { hclSource: string; editing: boolea
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-bamboo-200/70">
+        <p className="text-sm text-quiet">
           {editing ? t('descDraft') : t('descSaved')}
         </p>
         <button
@@ -308,12 +347,12 @@ function PreviewTab({ hclSource, editing }: { hclSource: string; editing: boolea
       </div>
 
       {state.kind === 'idle' && (
-        <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-bamboo-200/60">
+        <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-quiet">
           {t('idle')}
         </p>
       )}
       {state.kind === 'error' && (
-        <div className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-red-400">
+        <div className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-bad">
           {t('error')}: <code className="font-mono text-xs">{state.message}</code>
         </div>
       )}
@@ -339,7 +378,7 @@ function SimulationMatrix({ simulation }: { simulation: PolicySimulation }) {
 
   if (peers.length === 0) {
     return (
-      <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-bamboo-200/60">
+      <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-quiet">
         {t('emptyPeers')}
       </p>
     );
@@ -347,7 +386,7 @@ function SimulationMatrix({ simulation }: { simulation: PolicySimulation }) {
 
   return (
     <div className="space-y-2">
-      <p className="text-xs text-bamboo-200/60">
+      <p className="text-xs text-quiet">
         {t('summary', {
           rules: simulation.rules,
           edges: simulation.edges.length,
@@ -358,7 +397,7 @@ function SimulationMatrix({ simulation }: { simulation: PolicySimulation }) {
         <table className="border-collapse text-xs">
           <thead>
             <tr>
-              <th className="bg-ink-900/50 p-2 text-left font-medium text-bamboo-200/60">
+              <th className="bg-ink-900/50 p-2 text-left font-medium text-quiet">
                 {t('matrixHeader')}
               </th>
               {peers.map(([id, name]) => (
@@ -386,7 +425,7 @@ function SimulationMatrix({ simulation }: { simulation: PolicySimulation }) {
                     return (
                       <td
                         key={dstId}
-                        className="p-2 text-center text-bamboo-200/30 bg-ink-900"
+                        className="p-2 text-center text-quiet bg-ink-900"
                       >
                         —
                       </td>
@@ -399,7 +438,7 @@ function SimulationMatrix({ simulation }: { simulation: PolicySimulation }) {
                       key={dstId}
                       className={[
                         'p-2 text-center text-xs font-medium bg-ink-900',
-                        allow ? 'text-bamboo-300' : 'text-red-400/70',
+                        allow ? 'text-bamboo-300' : 'text-bad',
                       ].join(' ')}
                       title={
                         edge?.allowedIps && edge.allowedIps.length > 0
@@ -453,7 +492,7 @@ function VersionsTab({
 
   if (revisions.length === 0) {
     return (
-      <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-bamboo-200/60">
+      <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-quiet">
         {t('empty')}
       </p>
     );
@@ -461,9 +500,9 @@ function VersionsTab({
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-bamboo-200/70">{t('description')}</p>
+      <p className="text-sm text-quiet">{t('description')}</p>
       {error && (
-        <div className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-red-400">
+        <div className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-bad">
           {error}
         </div>
       )}
@@ -491,12 +530,12 @@ function VersionsTab({
                       r{r.revision}
                     </span>
                     {isCurrent && (
-                      <span className="rounded bg-bamboo-300/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-bamboo-300">
+                      <span className="rounded bg-bamboo-300/15 px-1.5 py-0.5 text-xs font-medium uppercase tracking-wide text-bamboo-300">
                         {t('current')}
                       </span>
                     )}
                   </div>
-                  <div className="text-xs text-bamboo-200/60">
+                  <div className="text-xs text-quiet">
                     <time dateTime={r.appliedAt}>{new Date(r.appliedAt).toLocaleString()}</time>
                     {r.appliedByEmail && (
                       <>
@@ -539,7 +578,7 @@ function VersionsTab({
                 </div>
               </div>
               {isSourceOpen && (
-                <pre className="overflow-x-auto rounded-lg p-3 font-mono text-[11px] leading-relaxed text-bamboo-100 bg-ink-900">
+                <pre className="overflow-x-auto rounded-lg p-3 font-mono text-xs leading-relaxed text-bamboo-100 bg-ink-900">
                   <code>{r.hclSource}</code>
                 </pre>
               )}
@@ -589,14 +628,14 @@ function DiffView({
   const rows = lineDiff(oldText, newText);
   if (rows.length === 0) {
     return (
-      <p className="rounded-lg p-3 text-xs text-bamboo-200/60 bg-ink-900">
+      <p className="rounded-lg p-3 text-xs text-quiet bg-ink-900">
         {t('diffEmpty')}
       </p>
     );
   }
   return (
-    <div className="overflow-hidden rounded-lg font-mono text-[11px] leading-relaxed bg-ink-900">
-      <div className="grid grid-cols-2 divide-x divide-ink-800 border-b border-ink-800 bg-ink-900/60 text-[10px] uppercase tracking-wide text-bamboo-200/60">
+    <div className="overflow-hidden rounded-lg font-mono text-xs leading-relaxed bg-ink-900">
+      <div className="grid grid-cols-2 divide-x divide-ink-800 border-b border-ink-800 bg-ink-900/60 text-xs uppercase tracking-wide text-quiet">
         <div className="px-3 py-1.5">{oldLabel}</div>
         <div className="px-3 py-1.5">{newLabel}</div>
       </div>
@@ -647,12 +686,12 @@ function DiffCell({ side, row }: { side: 'old' | 'new'; row: DiffRow }) {
     <div className={`flex items-baseline gap-2 px-3 ${bg}`}>
       <span
         aria-hidden="true"
-        className="select-none text-[10px] text-bamboo-200/40 tabular-nums w-6 text-right"
+        className="select-none text-xs text-quiet tabular-nums w-6 text-right"
       >
         {lineNo ?? ''}
       </span>
-      <span className="select-none text-[10px] text-bamboo-200/40 w-3">{prefix}</span>
-      <pre className="flex-1 whitespace-pre-wrap break-words text-[11px] leading-relaxed">
+      <span className="select-none text-xs text-quiet w-3">{prefix}</span>
+      <pre className="flex-1 whitespace-pre-wrap break-words text-xs leading-relaxed">
         {text || ' '}
       </pre>
     </div>
@@ -744,7 +783,7 @@ function ExamplesTab({ onLoad }: { onLoad: (code: string) => void }) {
   const t = useTranslations('acl.examples');
   return (
     <div className="space-y-3">
-      <p className="text-sm text-bamboo-200/70">{t('description')}</p>
+      <p className="text-sm text-quiet">{t('description')}</p>
       <div className="space-y-3">
         {EXAMPLES.map((ex) => (
           <ExampleCard key={ex.id} id={ex.id} code={ex.code} onLoad={onLoad} />
@@ -764,14 +803,9 @@ function ExampleCard({
   onLoad: (code: string) => void;
 }) {
   const t = useTranslations('acl.examples');
-  const [copied, setCopied] = useState(false);
-
-  function copy() {
-    void navigator.clipboard.writeText(code).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
-  }
+  const tc = useTranslations('common');
+  const { copied, failed, copy: copyText } = useCopy();
+  const copy = () => void copyText(code);
 
   return (
     <article className="space-y-2 rounded-2xl p-4 bg-ink-900">
@@ -780,7 +814,7 @@ function ExampleCard({
           <h3 className="text-sm font-medium text-bamboo-50">
             {t(`templates.${id}.title`)}
           </h3>
-          <p className="text-xs text-bamboo-200/70">
+          <p className="text-xs text-quiet">
             {t(`templates.${id}.description`)}
           </p>
         </div>
@@ -790,7 +824,7 @@ function ExampleCard({
             onClick={copy}
             className="rounded-full bg-[#777]/20 px-2.5 py-1 text-xs text-bamboo-100 transition-colors hover:bg-[#777]/30 hover:text-bamboo-50"
           >
-            {copied ? t('copied') : t('copy')}
+            {copied ? t('copied') : failed ? tc('copyFailed') : t('copy')}
           </button>
           <button
             type="button"
@@ -801,7 +835,7 @@ function ExampleCard({
           </button>
         </div>
       </header>
-      <pre className="overflow-x-auto rounded-lg p-3 font-mono text-[11px] leading-relaxed text-bamboo-100 bg-ink-900">
+      <pre className="overflow-x-auto rounded-lg p-3 font-mono text-xs leading-relaxed text-bamboo-100 bg-ink-900">
         <code>{code}</code>
       </pre>
     </article>

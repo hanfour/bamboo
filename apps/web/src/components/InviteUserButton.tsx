@@ -2,11 +2,13 @@
 
 'use client';
 
-import { useRef, useState, useTransition } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { useCopy } from '@/hooks/useCopy';
 
 import { inviteUserAction } from '@/lib/actions';
 import { useDialogA11y } from '@/hooks/useDialogA11y';
+import { useSecretDialog } from '@/hooks/useSecretDialog';
 
 // InviteUserButton wraps the /users header's"Invite user" button
 // with a modal that posts to /api/v1/invitations and shows the
@@ -20,46 +22,40 @@ import { useDialogA11y } from '@/hooks/useDialogA11y';
 // that warning + drop in a real share affordance.
 export function InviteUserButton() {
  const t = useTranslations('users.newInvite');
- const [open, setOpen] = useState(false);
- const [email, setEmail] = useState('');
- const [isAdmin, setIsAdmin] = useState(false);
- const [pending, startTransition] = useTransition();
- const [error, setError] = useState<{ msg: string; duplicate: boolean } | null>(null);
- const [result, setResult] = useState<{
+ // closed → form → submitting → revealed; see lib/secretDialog.
+ const dlg = useSecretDialog<{
  id: string;
  email: string;
  token: string;
  expiresAt: string;
  emailSent: boolean;
- } | null>(null);
+ }>(t('requestFailed'));
+ const [email, setEmail] = useState('');
+ const [isAdmin, setIsAdmin] = useState(false);
+ // Whether the last refusal was "already invited", which the form
+ // words differently.
+ const [duplicate, setDuplicate] = useState(false);
+ const state = dlg.state;
 
- function close() {
- setOpen(false);
- // Defer reset so the modal can fade out before content swaps.
- // Same idiom as NewPeerButton.
- setTimeout(() => {
+ function open() {
  setEmail('');
  setIsAdmin(false);
- setError(null);
- setResult(null);
- }, 200);
+ setDuplicate(false);
+ dlg.open();
  }
 
  function submit() {
- setError(null);
- startTransition(async () => {
+ setDuplicate(false);
+ void dlg.submit(async () => {
  const res = await inviteUserAction({ email, isAdmin });
  if (res.ok) {
- setResult({
- id: res.id,
- email: res.email,
- token: res.token,
- expiresAt: res.expiresAt,
- emailSent: res.emailSent,
- });
- } else {
- setError({ msg: res.error, duplicate: Boolean(res.duplicate) });
+ return {
+ ok: true,
+ result: { id: res.id, email: res.email, token: res.token, expiresAt: res.expiresAt, emailSent: res.emailSent },
+ };
  }
+ setDuplicate(Boolean(res.duplicate));
+ return { ok: false, error: res.error };
  });
  }
 
@@ -67,31 +63,31 @@ export function InviteUserButton() {
  <>
  <button
  type="button"
- onClick={() => setOpen(true)}
+ onClick={open}
  className="rounded-full bg-bamboo-50 px-4 py-1.5 text-[13px] font-medium text-ink-950 transition-colors hover:bg-bamboo-100"
  >
  {t('button')}
  </button>
- {open && (
- <Modal onClose={close} title={result ? t('resultTitle') : t('formTitle')}>
- {result ? (
+ {state.kind !== 'closed' && (
+ <Modal onClose={dlg.dismiss} title={state.kind === 'revealed' ? t('resultTitle') : t('formTitle')}>
+ {state.kind === 'revealed' ? (
  <ResultView
- email={result.email}
- token={result.token}
- expiresAt={result.expiresAt}
- emailSent={result.emailSent}
- onDone={close}
+ email={state.result.email}
+ token={state.result.token}
+ expiresAt={state.result.expiresAt}
+ emailSent={state.result.emailSent}
+ onDone={dlg.close}
  />
  ) : (
  <FormView
  email={email}
  isAdmin={isAdmin}
- pending={pending}
- error={error}
+ pending={state.kind === 'submitting'}
+ error={state.kind === 'form' && state.error ? { msg: state.error, duplicate } : null}
  onEmailChange={setEmail}
  onIsAdminChange={setIsAdmin}
  onSubmit={submit}
- onCancel={close}
+ onCancel={dlg.close}
  />
  )}
  </Modal>
@@ -161,7 +157,7 @@ function FormView({
  }}
  className="space-y-4"
  >
- <p className="text-sm text-bamboo-200/70">{t('formHint')}</p>
+ <p className="text-sm text-quiet">{t('formHint')}</p>
 
  <label className="block space-y-1 text-sm">
  <span className="text-bamboo-100">{t('emailLabel')}</span>
@@ -186,7 +182,7 @@ function FormView({
  />
  <span className="text-bamboo-100">{t('isAdminLabel')}</span>
  </label>
- <p className="-mt-2 text-xs text-bamboo-200/60">{t('isAdminHint')}</p>
+ <p className="-mt-2 text-xs text-quiet">{t('isAdminHint')}</p>
 
  {error && (
  <div className="rounded-md border border-red-300 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:text-red-400">
@@ -240,15 +236,15 @@ function ResultView({
  {emailSent ? t('resultHintEmailed', { email }) : t('resultHint')}
  </p>
  {!emailSent && (
- <p className="text-xs text-bamboo-200/60">{t('emailNotConfigured')}</p>
+ <p className="text-xs text-quiet">{t('emailNotConfigured')}</p>
  )}
- <p className="text-xs text-bamboo-200/60">
+ <p className="text-xs text-quiet">
  {t('emailLabel')}: <span className="font-medium">{email}</span>
  </p>
 
  <CopyableField label={t('tokenLabel')} value={token} mono secret />
 
- <p className="font-mono text-[11px] text-bamboo-200/40">{expiresAt}</p>
+ <p className="font-mono text-xs text-quiet">{expiresAt}</p>
 
  {/* Redeem-flow warning is now informational rather than a
  blocker — accept-flow shipped in #85. Kept the copy until
@@ -283,22 +279,13 @@ function CopyableField({
  secret?: boolean;
 }) {
  const t = useTranslations('users.newInvite');
- const [copied, setCopied] = useState(false);
-
- async function copy() {
- try {
- await navigator.clipboard.writeText(value);
- setCopied(true);
- setTimeout(() => setCopied(false), 1500);
- } catch {
- // Clipboard API can fail in non-secure contexts; the value is
- // still visible for manual copy.
- }
- }
+ const tc = useTranslations('common');
+ const { copied, failed, copy: copyText } = useCopy();
+ const copy = () => void copyText(value);
 
  return (
  <div className="space-y-1">
- <label className="text-xs uppercase tracking-wide text-bamboo-200/60">
+ <label className="text-xs uppercase tracking-wide text-quiet">
  {label}
  </label>
  <div className="flex gap-2">
@@ -316,7 +303,7 @@ function CopyableField({
  onClick={copy}
  className="rounded-full bg-[#777]/20 px-2 text-xs text-bamboo-100 transition-colors hover:bg-[#777]/30 hover:text-bamboo-50"
  >
- {copied ? t('copied') : t('copy')}
+ {copied ? t('copied') : failed ? tc('copyFailed') : t('copy')}
  </button>
  </div>
  </div>

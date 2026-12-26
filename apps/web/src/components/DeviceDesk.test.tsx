@@ -104,6 +104,61 @@ describe('DeviceDesk', () => {
     expect(screen.queryByText('streamClosed')).not.toBeInTheDocument();
   });
 
+  // A broken stream used to keep the session id: Start stayed disabled,
+  // typing went to a shell whose output no longer arrived, and when the
+  // shell had ended too, Close failed — the panel was stuck.
+  it('recovers from a dropped terminal stream', async () => {
+    const user = userEvent.setup();
+    const sources: FakeEventSource[] = [];
+    vi.stubGlobal(
+      'EventSource',
+      class extends FakeEventSource {
+        constructor(url: string) {
+          super(url);
+          sources.push(this);
+        }
+      },
+    );
+    const closeTerm = vi.fn(async () => ({ ok: false as const, error: 'no terminal session' }));
+    const desk = actions({
+      status: vi.fn(async () => ({ ok: true as const, online: true, execEnabled: true })),
+      closeTerm,
+    });
+    const { unmount } = render(<DeviceDesk meshIP="100.64.0.8" peerKey="pubkey" actions={desk} />);
+    expect(await screen.findByText('execOn')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'start' }));
+    await waitFor(() => expect(sources).toHaveLength(1));
+
+    sources[0].fail();
+    expect(await screen.findByText('streamClosed')).toBeInTheDocument();
+    expect(screen.getByLabelText('input')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'start' })).toBeEnabled();
+
+    // Close gets out of it even though the device has no session left.
+    await user.click(screen.getByRole('button', { name: 'close' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'close' })).toBeDisabled());
+    expect(screen.queryByText('no terminal session')).not.toBeInTheDocument();
+
+    // Nothing is open now, so leaving asks the device for nothing more.
+    closeTerm.mockClear();
+    unmount();
+    expect(closeTerm).not.toHaveBeenCalled();
+  });
+
+  it('ends the shell on the device when the desk is closed with it open', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', FakeEventSource);
+    const desk = actions({
+      status: vi.fn(async () => ({ ok: true as const, online: true, execEnabled: true })),
+    });
+    const { unmount } = render(<DeviceDesk meshIP="100.64.0.8" peerKey="pubkey" actions={desk} />);
+    expect(await screen.findByText('execOn')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'start' }));
+    await waitFor(() => expect(screen.getByLabelText('input')).toBeEnabled());
+    unmount();
+    expect(desk.closeTerm).toHaveBeenCalledTimes(1);
+  });
+
   it('refreshes status while the desk stays open', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const status = vi

@@ -11,6 +11,7 @@ import (
 
 	"github.com/hanfour/bamboo/clients/core/wg"
 	bamboov1 "github.com/hanfour/bamboo/proto/gen/go/bamboo/v1"
+	"google.golang.org/grpc/metadata"
 )
 
 // Applier abstracts the device side so tests can drop in a fake. The
@@ -48,6 +49,9 @@ type HeartbeatArgs struct {
 	// is the active egress; nil when it is not an egress (NAT64 Phase C3).
 	// The controller reads it as a *bool side-channel.
 	NAT64EgressHealthy *bool
+	// Links is this device's live tunnels. nil means "not reported";
+	// an empty slice means no tunnel is up.
+	Links []LinkReport
 }
 
 // HeartbeatResult is the slim view of the response RunHeartbeat
@@ -145,6 +149,10 @@ type Refresher func(ctx context.Context) (*bamboov1.RegisterResponse, error)
 // info level and dropped.
 type RelaysChangedHandler func(ctx context.Context, servers []*bamboov1.RelayServer)
 
+// LinksReporter returns the device's live tunnels for the heartbeat,
+// or nil when it cannot tell.
+type LinksReporter func() []LinkReport
+
 // RunHeartbeat periodically pings the controller until ctx is canceled.
 // When an endpoint discoverer is supplied it re-discovers on every
 // tick so the controller learns about NAT-mapping changes between
@@ -154,7 +162,7 @@ type RelaysChangedHandler func(ctx context.Context, servers []*bamboov1.RelaySer
 // callbacks are nil-safe: callers running in degraded environments
 // (no STUN, no wgctrl) just omit them. Errors are logged and tolerated;
 // the loop continues so a transient outage doesn't kill the daemon.
-func RunHeartbeat(ctx context.Context, hb Heartbeater, peerID string, discover EndpointDiscoverer, reportBytes BytesReporter, reportNAT64Health NAT64HealthReporter) {
+func RunHeartbeat(ctx context.Context, hb Heartbeater, peerID string, discover EndpointDiscoverer, reportBytes BytesReporter, reportNAT64Health NAT64HealthReporter, reportLinks LinksReporter) {
 	t := time.NewTicker(HeartbeatInterval)
 	defer t.Stop()
 	for {
@@ -172,6 +180,9 @@ func RunHeartbeat(ctx context.Context, hb Heartbeater, peerID string, discover E
 			if reportNAT64Health != nil {
 				args.NAT64EgressHealthy = reportNAT64Health()
 			}
+			if reportLinks != nil {
+				args.Links = reportLinks()
+			}
 			if _, err := hb.Heartbeat(ctx, args); err != nil {
 				slog.Warn("heartbeat failed", "err", err)
 			}
@@ -182,10 +193,10 @@ func RunHeartbeat(ctx context.Context, hb Heartbeater, peerID string, discover E
 // RunWatchPeers opens a WatchPeers stream, applies every event to the
 // cache, and re-applies the device configuration whenever the cache
 // reports a change. PolicyChanged events trigger a re-register via
-// refresh so the cache picks up freshly-computed AllowedIps; refresh
-// may be nil, in which case PolicyChanged is logged but the cache is
-// left stale until the next manual reconnect. Reconnects with
-// exponential backoff if the stream breaks. Returns when ctx is
+// refresh so the cache picks up freshly-computed AllowedIps, and so
+// do a reopened stream and news about this device itself; refresh
+// may be nil, in which case those are logged but the cache is left
+// stale. Reconnects with exponential backoff if the stream breaks. Returns when ctx is
 // canceled.
 func RunWatchPeers(
 	ctx context.Context,
@@ -198,7 +209,36 @@ func RunWatchPeers(
 	onRelaysChanged RelaysChangedHandler,
 	onRegister func(*bamboov1.RegisterResponse),
 ) {
+	// resync replaces the cache with what the controller holds now.
+	// Events only carry changes, and the controller sends no snapshot
+	// when a stream opens, so anything published while this device was
+	// not listening is otherwise never learned — including "this peer
+	// was removed", which the allowlists built on the cache depend on.
+	resync := func(why string) {
+		if refresh == nil {
+			return
+		}
+		resp, err := refresh(ctx)
+		if err != nil {
+			slog.Warn("refresh failed", "why", why, "err", err)
+			return
+		}
+		cache.Replace(resp.GetSelf(), resp.GetPeers(), resp.GetPolicyRevision())
+		cfg, err := wg.BuildDeviceConfig(priv, resp)
+		if err != nil {
+			slog.Warn("build wireguard config after refresh", "why", why, "err", err)
+			return
+		}
+		if err := dev.Apply(ctx, cfg); err != nil {
+			slog.Warn("apply refreshed config to device", "why", why, "err", err)
+		}
+		if onRegister != nil {
+			onRegister(resp)
+		}
+	}
+
 	backoff := initialBackoff
+	opened := 0
 	for {
 		if ctx.Err() != nil {
 			return
@@ -215,21 +255,38 @@ func RunWatchPeers(
 			backoff = nextBackoff(backoff)
 			continue
 		}
-		backoff = initialBackoff
+		// Every stream follows a gap, the first one too: between the
+		// registration the cache was built from and this subscription
+		// another device may have joined, and the controller replays
+		// nothing. Two devices started together otherwise never learn
+		// of each other. So wait until the controller says the
+		// subscription stands, then fetch what it holds.
+		waitSubscribed(ctx, stream)
+		if opened++; opened > 1 {
+			resync("watch stream reopened")
+		} else {
+			resync("watch stream opened")
+		}
+		// Opening a stream proves nothing: a controller that refuses
+		// this device (deleted, signed out) says so at the first Recv.
+		// The wait starts over only once the stream has delivered
+		// something, and every reconnect waits — otherwise a refused
+		// device asked again as fast as the round trip allowed.
 
 		for {
 			event, err := stream.Recv()
 			if errors.Is(err, io.EOF) {
-				slog.Info("watch stream closed by server; reconnecting")
+				slog.Info("watch stream closed by server; reconnecting", "backoff", backoff)
 				break
 			}
 			if err != nil {
 				if ctx.Err() != nil {
 					return
 				}
-				slog.Warn("watch stream broken; reconnecting", "err", err)
+				slog.Warn("watch stream broken; reconnecting", "err", err, "backoff", backoff)
 				break
 			}
+			backoff = initialBackoff
 			if rc := event.GetRelaysChanged(); rc != nil {
 				// §4 P2 multi-relay stage 4b. Controller broadcasts
 				// the fresh eligible list whenever the set changes
@@ -248,26 +305,15 @@ func RunWatchPeers(
 			}
 			if pc := event.GetPolicyChanged(); pc != nil {
 				slog.Info("policy changed", "revision", pc.GetPolicyRevision())
-				if refresh == nil {
-					continue
-				}
-				resp, err := refresh(ctx)
-				if err != nil {
-					slog.Warn("policy refresh failed", "err", err)
-					continue
-				}
-				cache.Replace(resp.GetSelf(), resp.GetPeers(), resp.GetPolicyRevision())
-				cfg, err := wg.BuildDeviceConfig(priv, resp)
-				if err != nil {
-					slog.Warn("build wireguard config after policy refresh", "err", err)
-					continue
-				}
-				if err := dev.Apply(ctx, cfg); err != nil {
-					slog.Warn("apply refreshed config to device", "err", err)
-				}
-				if onRegister != nil {
-					onRegister(resp)
-				}
+				resync("policy changed")
+				continue
+			}
+			// News about this device itself — an admin approved it —
+			// changes which peers it may see, and the event does not
+			// carry them.
+			if added := event.GetPeerAdded(); added != nil && added.GetPeer().GetId() == peerID {
+				slog.Info("this device's own state changed; refreshing")
+				resync("self changed")
 				continue
 			}
 			if !cache.Apply(event) {
@@ -282,11 +328,45 @@ func RunWatchPeers(
 				slog.Warn("apply updated cache to device", "err", err)
 			}
 		}
+		if !sleepCtx(ctx, backoff) {
+			return
+		}
+		backoff = nextBackoff(backoff)
 	}
 }
 
 // sleepCtx waits for d or ctx cancel, whichever comes first. Returns
 // false when the wait was interrupted by cancellation.
+// subscribedWait bounds how long a device waits to hear that its
+// subscription stands. A controller that predates the signal sends
+// nothing until the first event; the device then fetches anyway.
+var subscribedWait = 5 * time.Second
+
+// readier is a stream that can say when the far end has accepted it.
+// gRPC streams do: their headers arrive once the handler sends them.
+type readier interface {
+	Header() (metadata.MD, error)
+}
+
+func waitSubscribed(ctx context.Context, stream WatchStream) {
+	r, ok := stream.(readier)
+	if !ok {
+		return
+	}
+	done := make(chan struct{})
+	go func() {
+		_, _ = r.Header()
+		close(done)
+	}()
+	t := time.NewTimer(subscribedWait)
+	defer t.Stop()
+	select {
+	case <-done:
+	case <-t.C:
+	case <-ctx.Done():
+	}
+}
+
 func sleepCtx(ctx context.Context, d time.Duration) bool {
 	t := time.NewTimer(d)
 	defer t.Stop()

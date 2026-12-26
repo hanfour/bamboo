@@ -2,6 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import type { ActivityEvent } from '@/lib/types';
+import { Link } from '@/i18n/routing';
 
 // ActivityFeed renders the tenant-wide audit log on the dashboard.
 // Mirrors the per-peer Timeline (PeerDrawer.tsx) layout — newest-
@@ -10,10 +11,13 @@ import type { ActivityEvent } from '@/lib/types';
 // i18n namespace (dashboard.activity vs peers.drawer.timeline) and
 // the resource line (peer / policy / etc.) is unique to the
 // tenant-wide view.
-export function ActivityFeed({ events }: { events: ActivityEvent[] }) {
+// `names` maps a device's id to its name. An id means nothing to the
+// person reading; where the device is still known the feed says which
+// one, and links to it.
+export function ActivityFeed({ events, names = {} }: { events: ActivityEvent[]; names?: Record<string, string> }) {
  const t = useTranslations('dashboard.activity');
  if (events.length === 0) {
- return <p className="text-sm text-bamboo-200/60">{t('empty')}</p>;
+ return <p className="text-sm text-quiet">{t('empty')}</p>;
  }
  return (
  <ol className="divide-y divide-ink-800/70">
@@ -23,13 +27,19 @@ export function ActivityFeed({ events }: { events: ActivityEvent[] }) {
  <span className="font-medium text-bamboo-50">
  {actionLabel(t, e.action)}
  </span>
- <span className="shrink-0 text-xs text-bamboo-200/50">
+ <span suppressHydrationWarning className="shrink-0 text-xs text-quiet">
  {formatRelative(e.occurredAt)}
  </span>
  </div>
- <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs text-bamboo-200/60">
+ <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs text-quiet">
  <span>{actorLabel(t, e)}</span>
- {e.resourceType && <ResourcePill type={e.resourceType} id={e.resourceId} />}
+ {e.resourceType === 'peer' && e.resourceId && names[e.resourceId] ? (
+ <Link href={{ pathname: '/peers', query: { selected: e.resourceId } }} className="relative rounded bg-ink-800 px-1.5 py-0.5 text-xs text-bamboo-100 after:absolute after:-inset-x-1 after:-inset-y-2.5 hover:text-bamboo-50 hover:underline hover:underline-offset-4">
+ {names[e.resourceId]}
+ </Link>
+ ) : (
+ e.resourceType && <ResourcePill type={e.resourceType} id={e.resourceId} />
+ )}
  </div>
  </li>
  ))}
@@ -43,7 +53,7 @@ function ResourcePill({ type, id }: { type: string; id?: string }) {
  // with the action label above.
  const short = id ? id.slice(0, 8) : '';
  return (
- <span className="rounded bg-ink-800 px-1.5 py-0.5 font-mono text-[10px] text-bamboo-100/80">
+ <span className="rounded bg-ink-800 px-1.5 py-0.5 font-mono text-xs text-bamboo-100/80">
  {type}
  {short && <span className="ml-0.5 opacity-70">/{short}</span>}
  </span>

@@ -19,7 +19,7 @@ export function HamburgerButton() {
  aria-label="Toggle navigation"
  aria-expanded={open}
  aria-controls="primary-sidebar"
- className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-md text-bamboo-200/70 transition-colors hover:bg-ink-900 hover:text-bamboo-50 lg:hidden"
+ className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-md text-quiet transition-colors hover:bg-ink-900 hover:text-bamboo-50 lg:hidden"
  >
  <svg
  viewBox="0 0 24 24"

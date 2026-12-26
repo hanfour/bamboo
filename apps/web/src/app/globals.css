@@ -5,8 +5,9 @@
 /* Theme tokens. The `ink` and `bamboo` grey scales in tailwind.config.ts
  * read these RGB triples, so every component follows the theme without
  * a class change. `:root` holds the light values; `<html class="dark">`
- * swaps in the dark ones (the Cursor-dashboard palette: page #000,
- * surfaces #111). The class is set before first paint by the inline
+ * swaps in the dark ones: page #121212, surfaces a step lighter each
+ * (#181818, #1e1e1e, #262626). The page is not pure black — text on
+ * black glares, and the UI/UX checklist asks for #121212 or lighter. The class is set before first paint by the inline
  * script in src/app/[locale]/layout.tsx and kept by ThemeToggle. The
  * light scales are the dark ones inverted, so a pill button (bamboo-50
  * fill, ink-950 text) is dark-on-light there. */
@@ -37,10 +38,26 @@
   --bamboo-700: 196 196 196;
   --bamboo-800: 221 221 221;
   --bamboo-900: 234 234 234;
-  --heat-1: #dfe4fb;
-  --heat-2: #b3c0f5;
-  --heat-3: #7f93e8;
-  --heat-4: #4a63d6;
+  /* Quiet text: the lightest grey that still reads at 4.5:1 on every
+   * surface it sits on (ink-950 to ink-800). Secondary text used to be
+   * bamboo-200 at 30-70% opacity, which measured 2.0-4.4:1. */
+  --quiet: 100 100 100;
+  /* The edge of a field: what shows where to type has to stand out
+   * from the page at 3:1. Hairlines between rows do not. */
+  --field: 138 138 138;
+  /* Status text: failed, needs attention, fine. Each reads at 4.5:1 on
+   * its theme's surfaces; the Tailwind reds and ambers used before were
+   * chosen for the dark theme and were 1.4-2.8:1 on white. */
+  /* The brand green, shared with the Screens viewer: the mark, what is
+   * connected, the action that matters. */
+  --accent: 20 128 79;
+  --bad: 185 28 28;
+  --warn: 146 64 14;
+  --good: 4 120 87;
+  --heat-1: #d3ecdf;
+  --heat-2: #9bd3b6;
+  --heat-3: #4fae80;
+  --heat-4: #14804f;
 }
 
 html.dark {
@@ -51,12 +68,12 @@ html.dark {
   --ink-300: 149 149 149;
   --ink-400: 119 119 119;
   --ink-500: 85 85 85;
-  --ink-600: 58 58 58;
-  --ink-700: 46 46 46;
-  --ink-800: 34 34 34;
-  --ink-850: 24 24 24;
-  --ink-900: 17 17 17;
-  --ink-950: 0 0 0;
+  --ink-600: 64 64 64;
+  --ink-700: 50 50 50;
+  --ink-800: 38 38 38;
+  --ink-850: 30 30 30;
+  --ink-900: 24 24 24;
+  --ink-950: 18 18 18;
   --bamboo-50: 243 243 243;
   --bamboo-100: 228 228 228;
   --bamboo-200: 196 196 196;
@@ -67,10 +84,16 @@ html.dark {
   --bamboo-700: 68 68 68;
   --bamboo-800: 51 51 51;
   --bamboo-900: 38 38 38;
-  --heat-1: #2a3158;
-  --heat-2: #3d4a8a;
-  --heat-3: #5468c8;
-  --heat-4: #6b85ff;
+  --quiet: 150 150 150;
+  --field: 120 120 120;
+  --accent: 79 208 140;
+  --bad: 248 113 113;
+  --warn: 251 191 36;
+  --good: 110 231 183;
+  --heat-1: #1d3a2b;
+  --heat-2: #256443;
+  --heat-3: #359a65;
+  --heat-4: #4fd08c;
 }
 
 html,
@@ -85,4 +108,30 @@ body {
 hr,
 .divide-default > * + * {
   @apply border-ink-700;
+}
+
+/* Under a finger every control takes a press of at least 44 x 44. The
+ * console is laid out for a mouse (32-pixel controls); this keeps that
+ * density there and gives touch screens the room. */
+@media (pointer: coarse) {
+  button,
+  [role='button'],
+  select,
+  input:not([type='checkbox']):not([type='radio']),
+  nav a,
+  a.flex,
+  a.inline-flex {
+    min-height: 44px;
+  }
+  button,
+  [role='button'] {
+    min-width: 44px;
+  }
+}
+
+/* Fields keep their own focus colour; at rest their edge is --field. */
+input:not([type='checkbox']):not([type='radio']):not(:focus),
+select:not(:focus),
+textarea:not(:focus) {
+  border-color: rgb(var(--field));
 }

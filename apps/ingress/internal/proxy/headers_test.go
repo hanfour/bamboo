@@ -50,7 +50,7 @@ func TestProxy_XFFKeepsChainWithCaddyClientRightmost(t *testing.T) {
 	if v := up.last().Header.Values("X-Forwarded-For"); len(v) != 1 {
 		t.Errorf("upstream saw %d X-Forwarded-For lines, want 1", len(v))
 	}
-	recs := rec.all()
+	recs := rec.wait(1)
 	if len(recs) != 1 || recs[0].ClientIP != "192.0.2.9" {
 		t.Errorf("telemetry client ip = %+v, want 192.0.2.9", recs)
 	}
@@ -63,7 +63,7 @@ func TestProxy_XFFWithoutHeaderUsesRemoteAddr(t *testing.T) {
 	if v := up.last().Header.Get("X-Forwarded-For"); v != "127.0.0.1" {
 		t.Errorf("upstream X-Forwarded-For = %q, want 127.0.0.1", v)
 	}
-	if recs := rec.all(); len(recs) != 1 || recs[0].ClientIP != "127.0.0.1" {
+	if recs := rec.wait(1); len(recs) != 1 || recs[0].ClientIP != "127.0.0.1" {
 		t.Errorf("record = %+v", recs)
 	}
 }

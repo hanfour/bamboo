@@ -11,6 +11,7 @@
 package stun
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/binary"
 	"errors"
@@ -60,7 +61,11 @@ func DiscoverFrom(localUDP, server string, timeout time.Duration) (netip.AddrPor
 			return netip.AddrPort{}, fmt.Errorf("resolve local %q: %w", localUDP, err)
 		}
 	}
-	raddr, err := net.ResolveUDPAddr("udp", server)
+	// The name lookup counts against the timeout as well. A resolver
+	// that does not answer would otherwise hold the caller for as long
+	// as the system resolver cares to retry, long past the timeout.
+	deadline := time.Now().Add(timeout)
+	raddr, err := resolveUDP(server, deadline)
 	if err != nil {
 		return netip.AddrPort{}, fmt.Errorf("resolve server %q: %w", server, err)
 	}
@@ -70,7 +75,6 @@ func DiscoverFrom(localUDP, server string, timeout time.Duration) (netip.AddrPor
 	}
 	defer func() { _ = conn.Close() }()
 
-	deadline := time.Now().Add(timeout)
 	if err := conn.SetDeadline(deadline); err != nil {
 		return netip.AddrPort{}, err
 	}
@@ -205,5 +209,57 @@ func parseMappedAddress(body []byte) (netip.AddrPort, error) {
 		return netip.AddrPortFrom(netip.AddrFrom16(addr), port), nil
 	default:
 		return netip.AddrPort{}, fmt.Errorf("unknown family 0x%02x", family)
+	}
+}
+
+// lookupIP resolves a host name. Tests replace it.
+var lookupIP = func(ctx context.Context, host string) ([]net.IP, error) {
+	return net.DefaultResolver.LookupIP(ctx, "ip", host)
+}
+
+// resolveUDP resolves host:port, giving up at the deadline.
+func resolveUDP(server string, deadline time.Time) (*net.UDPAddr, error) {
+	host, portText, err := net.SplitHostPort(server)
+	if err != nil {
+		return nil, err
+	}
+	port, err := net.LookupPort("udp", portText)
+	if err != nil {
+		return nil, err
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return &net.UDPAddr{IP: ip, Port: port}, nil
+	}
+	ctx, cancel := context.WithDeadline(context.Background(), deadline)
+	defer cancel()
+	type result struct {
+		ips []net.IP
+		err error
+	}
+	// The lookup runs aside: some resolvers do not return when the
+	// context ends.
+	done := make(chan result, 1)
+	lookup := lookupIP
+	go func() {
+		ips, err := lookup(ctx, host)
+		done <- result{ips, err}
+	}()
+	select {
+	case <-ctx.Done():
+		return nil, fmt.Errorf("lookup %s: %w", host, ctx.Err())
+	case r := <-done:
+		if r.err != nil {
+			return nil, r.err
+		}
+		// IPv4 first, as net.ResolveUDPAddr does.
+		for _, ip := range r.ips {
+			if ip.To4() != nil {
+				return &net.UDPAddr{IP: ip, Port: port}, nil
+			}
+		}
+		if len(r.ips) > 0 {
+			return &net.UDPAddr{IP: r.ips[0], Port: port}, nil
+		}
+		return nil, fmt.Errorf("lookup %s: no address", host)
 	}
 }

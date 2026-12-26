@@ -25,6 +25,7 @@ import (
 	"net"
 	"net/url"
 	"sync"
+	"time"
 
 	"github.com/coder/websocket"
 )
@@ -50,6 +51,9 @@ type Client struct {
 
 	mu    sync.Mutex
 	peers map[[PubKeyLen]byte]*peerSocket
+	// admit decides whether a relayed packet from a peer without a
+	// proxy may open one; nil refuses. See SetAdmit.
+	admit func([PubKeyLen]byte) bool
 
 	stop context.CancelFunc
 	done chan struct{}
@@ -130,7 +134,52 @@ func Dial(ctx context.Context, relayURL string, selfPubKey [PubKeyLen]byte, toke
 		done:        make(chan struct{}),
 	}
 	go c.readLoop(loopCtx)
+	go c.probeLoop(loopCtx, probeEvery, probeTimeout)
 	return c, nil
+}
+
+// How often the relay is pinged and how long it may take to answer.
+const (
+	probeEvery   = 20 * time.Second
+	probeTimeout = 10 * time.Second
+)
+
+// probeLoop pings the relay. A connection can die without either end
+// being told — a NAT mapping expires, a laptop changes network — and a
+// read then waits for ever. A ping that goes unanswered closes the
+// connection, which ends the read loop and with it the session, so the
+// owner sees Done and opens a new one.
+func (c *Client) probeLoop(ctx context.Context, every, timeout time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-c.done:
+			return
+		case <-t.C:
+		}
+		pingCtx, cancel := context.WithTimeout(ctx, timeout)
+		err := c.conn.Ping(pingCtx)
+		cancel()
+		if err != nil {
+			if ctx.Err() == nil {
+				c.log.Warn("relay does not answer; ending the session", "err", err)
+				_ = c.conn.CloseNow()
+			}
+			return
+		}
+	}
+}
+
+// SetAdmit installs the test for peers this client has no proxy for
+// yet: a packet relayed from such a peer opens one if admit says the
+// peer is known. With no test (the default) such packets are dropped.
+func (c *Client) SetAdmit(admit func(peerPubKey [PubKeyLen]byte) bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.admit = admit
 }
 
 // AddPeer ensures a localhost UDP socket exists for peerPubKey and
@@ -167,6 +216,11 @@ func (c *Client) RemovePeer(peerPubKey [PubKeyLen]byte) {
 		_ = ps.conn.Close()
 	}
 }
+
+// Done is closed when the session has ended: Close was called, or the
+// connection to the relay was lost. A session does not reconnect by
+// itself; the owner opens a new one.
+func (c *Client) Done() <-chan struct{} { return c.done }
 
 // Close ends the WSS session and tears down every per-peer socket.
 func (c *Client) Close() error {
@@ -206,11 +260,28 @@ func (c *Client) readLoop(ctx context.Context) {
 
 			c.mu.Lock()
 			ps := c.peers[srcKey]
+			admit := c.admit
 			c.mu.Unlock()
 			if ps == nil {
-				// Peer not registered locally — drop. WG would have
-				// no place to deliver it anyway.
-				continue
+				// The other end fell back to the relay before this
+				// one did. If it is a peer this device knows, open
+				// its proxy now: WireGuard authenticates the packet
+				// and answers the way it came. Without this the two
+				// stay deaf to each other until this end gives up on
+				// the direct path too. An unknown sender is dropped.
+				if admit == nil || !admit(srcKey) {
+					continue
+				}
+				if _, err := c.AddPeer(srcKey); err != nil {
+					c.log.Debug("open proxy for inbound peer", "err", err)
+					continue
+				}
+				c.mu.Lock()
+				ps = c.peers[srcKey]
+				c.mu.Unlock()
+				if ps == nil {
+					continue
+				}
 			}
 			if _, err := ps.conn.WriteToUDP(body, c.wgListenUDP); err != nil {
 				c.log.Debug("write to wg", "err", err)

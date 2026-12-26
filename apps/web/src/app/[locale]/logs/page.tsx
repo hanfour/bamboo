@@ -5,6 +5,9 @@ import { LogsTable } from '@/components/LogsTable';
 import { FetchErrorState } from '@/components/FetchErrorState';
 import { fetchLogs } from '@/lib/api';
 import type { LogEvent } from '@/lib/types';
+import { pageTitle } from '@/lib/pageTitle';
+
+export const generateMetadata = () => pageTitle('logs');
 
 // LogsPage renders the recent /api/v1/logs window — newest-first
 // policy-evaluation traces (allow / deny decisions). Member-readable
@@ -26,7 +29,7 @@ function LogsView({ events }: { events: LogEvent[] }) {
  <div className="space-y-6">
  <header className="space-y-1.5">
  <h1 className="text-2xl font-medium tracking-tight text-bamboo-50">{t("title")}</h1>
- <p className="text-[13px] text-bamboo-200/60">
+ <p className="text-[13px] text-quiet">
  {t('subtitle')}
  </p>
  </header>
