@@ -50,7 +50,7 @@ func BuildLinks(stats []device.PeerStats, now time.Time, latency func(publicKey 
 			TxBytes:         p.TxBytes,
 			LastHandshakeAt: p.LastHandshakeTime,
 		}
-		if endpointIsLoopback(p.Endpoint) {
+		if EndpointIsLoopback(p.Endpoint) {
 			l.Path = "relay"
 		}
 		if latency != nil {
@@ -63,7 +63,9 @@ func BuildLinks(stats []device.PeerStats, now time.Time, latency func(publicKey 
 	return out
 }
 
-func endpointIsLoopback(endpoint string) bool {
+// EndpointIsLoopback reports whether a WireGuard endpoint is a local
+// relay proxy rather than an address on a network.
+func EndpointIsLoopback(endpoint string) bool {
 	ap, err := netip.ParseAddrPort(endpoint)
 	if err != nil {
 		host, _, herr := net.SplitHostPort(endpoint)

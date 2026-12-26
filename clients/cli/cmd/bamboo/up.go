@@ -347,7 +347,7 @@ func runUp(cmd *cobra.Command, _ []string) error {
 		relaySess.url = newURL
 		relaySess.mu.Unlock()
 		wireRelay(newClient)
-		go clientsync.RunRelayFallback(fallbackCtx, dev, reapply.bound(), relayResolver(newClient), time.Now())
+		go clientsync.RunRelayFallback(fallbackCtx, dev, reapply.bound(), relayResolver(newClient), time.Now(), stirPeers(cache))
 		if oldClient != nil {
 			_ = oldClient.Close()
 		}
@@ -402,7 +402,7 @@ func runUp(cmd *cobra.Command, _ []string) error {
 		relaySess.fallbackCancel = fallbackCancel
 		relaySess.mu.Unlock()
 		wireRelay(relayClient)
-		go clientsync.RunRelayFallback(fallbackCtx, dev, reapply.bound(), relayResolver(relayClient), time.Now())
+		go clientsync.RunRelayFallback(fallbackCtx, dev, reapply.bound(), relayResolver(relayClient), time.Now(), stirPeers(cache))
 	}
 
 	// A relay session does not reconnect by itself. Without this a
@@ -589,6 +589,9 @@ var stunDiscover = stun.DiscoverFrom
 // never learned for the life of the process.
 var stunFirstTries = 3
 
+// stunFirstWaits is how long each of those tries waits for an answer.
+var stunFirstWaits = []time.Duration{500 * time.Millisecond, 700 * time.Millisecond, 800 * time.Millisecond}
+
 func discoverPublicEndpoints(wgPort uint16) []string {
 	local := fmt.Sprintf("0.0.0.0:%d", wgPort)
 	tries := 1
@@ -600,7 +603,15 @@ func discoverPublicEndpoints(wgPort uint16) []string {
 		err  error
 	)
 	for i := 0; i < tries; i++ {
-		addr, err = stunDiscover(local, stunServer, 2*time.Second)
+		// Start-up waits for this, so the tries share about two
+		// seconds between them instead of taking two each: an answer
+		// normally comes within a fraction of a second, and where no
+		// server can be reached the tunnel is up four seconds sooner.
+		wait := 2 * time.Second
+		if tries > 1 {
+			wait = stunFirstWaits[min(i, len(stunFirstWaits)-1)]
+		}
+		addr, err = stunDiscover(local, stunServer, wait)
 		if err == nil || errors.Is(err, syscall.EADDRINUSE) {
 			break
 		}
@@ -678,6 +689,38 @@ func relayResolver(c *relay.Client) clientsync.RelayResolver {
 		return addr, true
 	})
 }
+
+// stirPeers pings peers at their mesh addresses, which sends traffic
+// through their tunnels. The fallback monitor uses it to see whether a
+// direct path it has just switched to carries anything. Three pings,
+// so that one sent just before the other end switched is not the only
+// one; it stops as soon as every peer has answered.
+func stirPeers(cache *clientsync.PeerCache) clientsync.Stirrer {
+	return stirFunc(func(_ context.Context, publicKeys []string) {
+		want := make(map[string]bool, len(publicKeys))
+		for _, k := range publicKeys {
+			want[k] = true
+		}
+		var targets []netip.Addr
+		_, peers := cache.Snapshot()
+		for _, p := range peers {
+			if !want[p.GetWireguardPublicKey()] {
+				continue
+			}
+			if addr, err := netip.ParseAddr(p.GetIp()); err == nil {
+				targets = append(targets, addr)
+			}
+		}
+		for try := 0; try < 3 && len(targets) > 0; try++ {
+			answered := clientsync.ICMPPing(targets, 300*time.Millisecond)
+			targets = slices.DeleteFunc(targets, func(a netip.Addr) bool { _, ok := answered[a]; return ok })
+		}
+	})
+}
+
+type stirFunc func(ctx context.Context, publicKeys []string)
+
+func (f stirFunc) Stir(ctx context.Context, publicKeys []string) { f(ctx, publicKeys) }
 
 func maybeOpenRelay(ctx context.Context, resp *bamboov1.RegisterResponse, priv wg.PrivateKey, session *peerSession, wgPort uint16) (*relay.Client, clientsync.PeerRelayMap, string, error) {
 	relayURL := os.Getenv("BAMBOO_RELAY_URL")

@@ -139,7 +139,9 @@ func (r *deviceReapplier) replaceRelay(ctx context.Context, proxies map[string]s
 			if ep == "" {
 				continue
 			}
-			_, relayed := r.overrides[key]
+			// On a relay proxy, that is; an override can also pin a
+			// direct address the peer was learned at.
+			relayed := clientsync.EndpointIsLoopback(r.overrides[key])
 			if relayed || p.Endpoint == "" {
 				overrides[key] = ep
 			}
@@ -175,6 +177,14 @@ func (g relayGeneration) Reapply(ctx context.Context, overrides map[string]strin
 		merged[key] = endpoint
 	}
 	return r.reapply(ctx, merged)
+}
+
+// NextCandidate moves a peer on to its next direct candidate; the
+// fallback monitor asks for it after a direct try that failed.
+func (g relayGeneration) NextCandidate(publicKey string) {
+	if rot := g.owner.rotator; rot != nil {
+		rot.Advance(publicKey)
+	}
 }
 
 func (r *deviceReapplier) restoreCurrent(ctx context.Context) error {

@@ -106,7 +106,7 @@ func TestRunRelayFallback_SwapsStalePeer(t *testing.T) {
 		// public function with a short context, but stats has only
 		// stale data so the first tick after FallbackThreshold check
 		// will swap A.
-		clientsync.RunRelayFallback(ctx, stats, reapply, relays, startedAt)
+		clientsync.RunRelayFallback(ctx, stats, reapply, relays, startedAt, nil)
 		close(done)
 	}()
 

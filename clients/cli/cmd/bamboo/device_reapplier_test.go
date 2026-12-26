@@ -95,7 +95,7 @@ func TestCompositionMergesFallbackAndCopiesOverlay(t *testing.T) {
 	if err := r.Apply(ctx, cfg); err != nil {
 		t.Fatal(err)
 	}
-	next := map[string]string{b.Base64(): "fallback"}
+	next := map[string]string{b.Base64(): "127.0.0.1:7"}
 	if err := r.bound().Reapply(ctx, next); err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestCompositionMergesFallbackAndCopiesOverlay(t *testing.T) {
 	if err := r.Apply(ctx, cfg); err != nil {
 		t.Fatal(err)
 	}
-	if d.cfg.Peers[0].Endpoint != "initial" || d.cfg.Peers[1].Endpoint != "fallback" {
+	if d.cfg.Peers[0].Endpoint != "initial" || d.cfg.Peers[1].Endpoint != "127.0.0.1:7" {
 		t.Fatal("fallback lost or aliased overlays")
 	}
 	if err := r.replaceRelay(ctx, map[string]string{b.Base64(): "replacement"}); err != nil {
@@ -151,7 +151,7 @@ func TestReplacingTheRelayKeepsDirectPeersDirect(t *testing.T) {
 	if err := r.Apply(ctx, cfg); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.bound().Reapply(ctx, map[string]string{relayed.Base64(): "old-relay:2"}); err != nil {
+	if err := r.bound().Reapply(ctx, map[string]string{relayed.Base64(): "127.0.0.1:2"}); err != nil {
 		t.Fatal(err)
 	}
 	proxies := map[string]string{
