@@ -37,6 +37,22 @@ func (m *memRecorder) all() []Record {
 	return append([]Record(nil), m.recs...)
 }
 
+// wait returns the records once there are at least n, or after two
+// seconds whatever there is. The proxy writes a request's record when
+// its handler returns, which is after the client has the whole
+// response: a test that reads straight after the response can be too
+// early, and was on a loaded CI machine.
+func (m *memRecorder) wait(n int) []Record {
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		recs := m.all()
+		if len(recs) >= n || time.Now().After(deadline) {
+			return recs
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+}
+
 func routeTo(t *testing.T, upstreamURL string) routes.Route {
 	t.Helper()
 	hostPort := strings.TrimPrefix(upstreamURL, "http://")
@@ -115,7 +131,7 @@ func TestProxy_RoutesByHostAndSetsHeaders(t *testing.T) {
 			t.Errorf("%s = %q, want %q", k, v, want)
 		}
 	}
-	recs := rec.all()
+	recs := rec.wait(1)
 	if len(recs) != 1 || recs[0].ServiceID != "svc-1" || recs[0].ClientIP != "203.0.113.7" ||
 		recs[0].Status != 200 || recs[0].BytesIn != 4 || recs[0].BytesOut != 5 {
 		t.Errorf("record = %+v", recs)
