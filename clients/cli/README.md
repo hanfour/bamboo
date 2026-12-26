@@ -93,6 +93,62 @@ sudo ./bin/bamboo status
 sudo ./bin/bamboo down
 ```
 
+## Screens
+
+Open the desktop of one of your devices from another. Pixels and input go
+device to device inside WireGuard; the controller is not involved.
+
+```bash
+# On the device to share (Linux with an X11 session or a wlroots Wayland compositor):
+sudo ./bin/bamboo up --screen ...
+
+# On the device you sit at, with the tunnel up:
+./bin/bamboo screens            # opens http://127.0.0.1:54111
+./bin/bamboo screens build-box  # straight to one device
+```
+
+The viewer lists every mesh device that answers on the screen port. A shared
+screen is also a plain VNC server on the device's mesh address, port 5900, so
+Screens, macOS Screen Sharing (`vnc://<mesh-ip>`) and TigerVNC work as they
+are. Each sharing device serves the same viewer itself at
+`http://<mesh-ip>:54111`, which is the way in from a phone.
+
+Drop a file on the picture to send it: it lands in the Downloads folder of
+the desktop user on that device (`--screen-files <folder>` to choose another,
+`--screen-files off` to refuse). The *Files* button lists that same folder and
+downloads a file from it on a click; nothing else on the device is offered.
+
+The *Sound* button in the browser viewer plays what the device plays. The
+sharing device needs `parec` (package `pulseaudio-utils`) and PulseAudio or
+PipeWire's PulseAudio service; without it the button is not shown. Sound is
+sent uncompressed, about 1.5 Mbit/s while something plays and nothing while
+the device is quiet. VNC apps get no sound. `--screen-audio off` turns it off.
+
+Only devices currently in the mesh can connect. To ask for a password as
+well, put it in a file and pass `--screen-password-file`, or set
+`BAMBOO_SCREEN_PASSWORD`. `--screen-view-only` lets peers watch but not
+control. `--screen-display :1` picks a display; by default the running
+desktop session is found, and sharing waits if nobody is logged in yet. With
+several monitors, `--screen-monitor 2` (or a monitor's name, or `primary`)
+shares just that one.
+
+A Mac is shared by turning on System Settings → General → Sharing → Screen
+Sharing; sign in from the viewer with an account of that Mac. Windows, or
+anything else, is shared by running a VNC server on port 5900.
+
+Without a mesh:
+
+```bash
+./bin/bamboo screen serve --display test     # a test picture, no desktop needed
+./bin/bamboo screen capture 100.64.0.7 -o shot.png
+```
+
+Limits: the sharing side needs X11 or a wlroots Wayland compositor such as
+sway or Hyprland (`--screen-display wayland` picks Wayland explicitly; GNOME
+and KDE on Wayland are not supported yet); sound in the browser viewer only.
+Design and
+details: [`docs/design/2026-12-25-screens.md`](../../docs/design/2026-12-25-screens.md).
+
 ## Why root?
 
 Bringing up a WireGuard interface needs `CAP_NET_ADMIN` (manage links,

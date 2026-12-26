@@ -5,6 +5,9 @@ import { FetchErrorState } from '@/components/FetchErrorState';
 import { DNS64Editor } from '@/components/DNS64Editor';
 import { fetchDNS } from '@/lib/api';
 import type { DNSConfig } from '@/lib/types';
+import { pageTitle } from '@/lib/pageTitle';
+
+export const generateMetadata = () => pageTitle('dns');
 
 // DNS page surfaces the tenant's resolver config from /api/v1/dns.
 // The DNS64 settings (NAT64 prefix + enable switch) are editable via
@@ -46,19 +49,19 @@ function DNSEmptyState() {
  <h1 className="text-2xl font-medium tracking-tight text-bamboo-50">
  {t('title')}
  </h1>
- <p className="max-w-2xl text-[13px] text-bamboo-200/60">{t('subtitle')}</p>
+ <p className="max-w-2xl text-[13px] text-quiet">{t('subtitle')}</p>
  </header>
  <section className="max-w-2xl space-y-4 rounded-2xl p-6 bg-ink-900">
  <h2 className="text-base font-medium tracking-tight text-bamboo-50">
  {t('empty.title')}
  </h2>
- <p className="text-sm leading-relaxed text-bamboo-200/70">
+ <p className="text-sm leading-relaxed text-quiet">
  {t('empty.body')}
  </p>
  <code className="block rounded-lg px-3 py-2 font-mono text-xs text-bamboo-100 bg-ink-900">
  {t('empty.example')}
  </code>
- <p className="text-xs text-bamboo-200/60">{t('empty.note')}</p>
+ <p className="text-xs text-quiet">{t('empty.note')}</p>
  </section>
  </div>
  );
@@ -73,7 +76,7 @@ function DNSView({ dns }: { dns: DNSConfig }) {
  <h1 className="text-2xl font-medium tracking-tight text-bamboo-50">
  {t('title')}
  </h1>
- <p className="max-w-2xl text-[13px] text-bamboo-200/60">{t('subtitle')}</p>
+ <p className="max-w-2xl text-[13px] text-quiet">{t('subtitle')}</p>
  </header>
 
  <Section title={t('tenantSection')}>
@@ -85,12 +88,12 @@ function DNSView({ dns }: { dns: DNSConfig }) {
  label={t('magicDnsEnabled')}
  value={<StatusBadge enabled={dns.magicDnsEnabled} />}
  />
- <p className="text-xs text-bamboo-200/60">{t('magicDnsHint')}</p>
+ <p className="text-xs text-quiet">{t('magicDnsHint')}</p>
  </Section>
 
  <Section title={t('nameserversSection')}>
  {dns.globalNameservers.length === 0 ? (
- <p className="text-[13px] text-bamboo-200/60">{t('nameserversEmpty')}</p>
+ <p className="text-[13px] text-quiet">{t('nameserversEmpty')}</p>
  ) : (
  <ul className="space-y-1">
  {dns.globalNameservers.map((ns) => (
@@ -107,13 +110,13 @@ function DNSView({ dns }: { dns: DNSConfig }) {
 
  <Section title={t('searchDomainsSection')}>
  {dns.searchDomains.length === 0 ? (
- <p className="text-[13px] text-bamboo-200/60">{t('searchDomainsEmpty')}</p>
+ <p className="text-[13px] text-quiet">{t('searchDomainsEmpty')}</p>
  ) : (
  <ul className="flex flex-wrap gap-1">
  {dns.searchDomains.map((d) => (
  <li
  key={d}
- className="rounded-lg px-2 py-0.5 text-xs text-bamboo-200/70 bg-ink-900"
+ className="rounded-lg px-2 py-0.5 text-xs text-quiet bg-ink-900"
  >
  {d}
  </li>
@@ -127,7 +130,7 @@ function DNSView({ dns }: { dns: DNSConfig }) {
  label={t('overrideEnabled')}
  value={<StatusBadge enabled={dns.overrideDnsServers} />}
  />
- <p className="text-xs text-bamboo-200/60">{t('overrideHint')}</p>
+ <p className="text-xs text-quiet">{t('overrideHint')}</p>
  </Section>
 
  <Section title={t('dns64Section')}>
@@ -137,7 +140,7 @@ function DNSView({ dns }: { dns: DNSConfig }) {
  />
  </Section>
 
- <footer className="border-t border-ink-800 pt-4 text-xs text-bamboo-200/60">
+ <footer className="border-t border-ink-800 pt-4 text-xs text-quiet">
  {everUpdated ? (
  <>
  {t('lastUpdated')}: <span className="font-mono">{formatTimestamp(dns.updatedAt)}</span>
@@ -166,7 +169,7 @@ function StatusBadge({ enabled }: { enabled: boolean }) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
  return (
  <section className="space-y-3">
- <h2 className="text-xs font-medium tracking-wide text-bamboo-200/60">
+ <h2 className="text-xs font-medium tracking-wide text-quiet">
  {title}
  </h2>
  <div className="space-y-2">{children}</div>
@@ -185,7 +188,7 @@ function Field({
 }) {
  return (
  <div className="grid grid-cols-[10rem_1fr] gap-3 text-sm">
- <dt className="text-bamboo-200/60">{label}</dt>
+ <dt className="text-quiet">{label}</dt>
  <dd
  className={`min-w-0 break-words text-bamboo-50 ${
  mono ? 'font-mono text-xs' : ''

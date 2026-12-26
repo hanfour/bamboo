@@ -2,8 +2,10 @@
 
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useRef, useState, useTransition } from 'react';
+import { useDialogA11y } from '@/hooks/useDialogA11y';
 import { useTranslations } from 'next-intl';
+import { useCopy } from '@/hooks/useCopy';
 import {
   createWebhookAction,
   deleteWebhookAction,
@@ -38,7 +40,7 @@ export function WebhooksView({ hooks }: { hooks: Webhook[] }) {
   return (
     <div className="space-y-4">
       {error && (
-        <div className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-red-400">
+        <div className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-bad">
           {t('errorPrefix')} {error}
         </div>
       )}
@@ -68,7 +70,7 @@ export function WebhooksView({ hooks }: { hooks: Webhook[] }) {
       )}
 
       {hooks.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-bamboo-200/60">
+        <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-quiet">
           {t('empty')}
         </p>
       ) : (
@@ -180,11 +182,11 @@ function FormField({
 }) {
   return (
     <div className="space-y-1">
-      <label className="block text-xs font-medium uppercase tracking-wide text-bamboo-200/60">
+      <label className="block text-xs font-medium uppercase tracking-wide text-quiet">
         {label}
       </label>
       {children}
-      {hint && <p className="text-xs text-bamboo-200/50">{hint}</p>}
+      {hint && <p className="text-xs text-quiet">{hint}</p>}
     </div>
   );
 }
@@ -238,15 +240,15 @@ function WebhookRow({
           <div className="flex items-baseline gap-2">
             <code className="break-all font-mono text-sm text-bamboo-50">{hook.url}</code>
             {!hook.active && (
-              <span className="rounded bg-ink-800 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-bamboo-200/60">
+              <span className="rounded bg-ink-800 px-1.5 py-0.5 text-xs font-medium uppercase tracking-wide text-quiet">
                 {t('inactiveBadge')}
               </span>
             )}
           </div>
           {hook.description && (
-            <p className="text-xs text-bamboo-200/70">{hook.description}</p>
+            <p className="text-xs text-quiet">{hook.description}</p>
           )}
-          <p className="text-xs text-bamboo-200/50">
+          <p className="text-xs text-quiet">
             {hook.eventTypes.length === 0
               ? t('allEvents')
               : hook.eventTypes.join(', ')}
@@ -275,7 +277,7 @@ function WebhookRow({
                 type="button"
                 onClick={doDelete}
                 disabled={pending}
-                className="rounded border border-red-900/50 bg-red-900/20 px-2.5 py-1 text-xs font-medium text-red-300 transition-colors hover:bg-red-900/30 disabled:opacity-50"
+                className="rounded border border-red-900/50 bg-red-900/20 px-2.5 py-1 text-xs font-medium text-bad transition-colors hover:bg-red-900/30 disabled:opacity-50"
               >
                 {t('actions.confirmDelete')}
               </button>
@@ -293,7 +295,7 @@ function WebhookRow({
               type="button"
               onClick={() => setConfirmDelete(true)}
               disabled={pending}
-              className="rounded-full bg-[#777]/20 px-2.5 py-1 text-xs text-bamboo-200/70 transition-colors hover:bg-red-500/15 hover:text-red-400 disabled:opacity-50"
+              className="rounded-full bg-[#777]/20 px-2.5 py-1 text-xs text-quiet transition-colors hover:bg-red-500/15 hover:text-red-400 disabled:opacity-50"
             >
               {t('actions.delete')}
             </button>
@@ -315,27 +317,27 @@ function TestResultBanner({ result }: { result: WebhookTestResult }) {
   const t = useTranslations('webhooks.test');
   if (!result.ok) {
     return (
-      <div className="rounded-md border border-red-900/50 bg-red-900/20 px-3 py-2 text-xs text-red-300">
+      <div className="rounded-md border border-red-900/50 bg-red-900/20 px-3 py-2 text-xs text-bad">
         {t('controllerError')} {result.error}
       </div>
     );
   }
   if (result.delivered) {
     return (
-      <div className="rounded-md border border-emerald-900/50 bg-emerald-900/20 px-3 py-2 text-xs text-emerald-300">
+      <div className="rounded-md border border-emerald-900/50 bg-emerald-900/20 px-3 py-2 text-xs text-good">
         {t('delivered', { status: result.status })}
       </div>
     );
   }
   if (result.status > 0) {
     return (
-      <div className="rounded-md border border-amber-900/50 bg-amber-900/20 px-3 py-2 text-xs text-amber-300">
+      <div className="rounded-md border border-amber-900/50 bg-amber-900/20 px-3 py-2 text-xs text-warn">
         {t('non2xx', { status: result.status })}
       </div>
     );
   }
   return (
-    <div className="rounded-md border border-red-900/50 bg-red-900/20 px-3 py-2 text-xs text-red-300">
+    <div className="rounded-md border border-red-900/50 bg-red-900/20 px-3 py-2 text-xs text-bad">
       {t('transportError')} {result.error ?? ''}
     </div>
   );
@@ -348,17 +350,18 @@ function TestResultBanner({ result }: { result: WebhookTestResult }) {
 // secret.
 function SecretRevealModal({ mint, onClose }: { mint: MintedSecret; onClose: () => void }) {
   const t = useTranslations('webhooks.secretModal');
-  const [copied, setCopied] = useState(false);
+  const tc = useTranslations('common');
+  const { copied, failed, copy: copyText } = useCopy();
+  const copy = () => void copyText(mint.secret);
 
-  function copy() {
-    void navigator.clipboard.writeText(mint.secret).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
-  }
+  // Focus moves into the dialog and stays there, and the page behind
+  // does not scroll; Esc is left alone, since the secret is shown once.
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialogA11y({ open: true, onClose, panelRef, trapTab: true, closeOnEscape: false });
 
   return (
     <div
+      ref={panelRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="webhook-secret-title"
@@ -368,9 +371,9 @@ function SecretRevealModal({ mint, onClose }: { mint: MintedSecret; onClose: () 
         <h2 id="webhook-secret-title" className="text-lg font-medium text-bamboo-50">
           {t('title')}
         </h2>
-        <p className="text-sm text-bamboo-200/70">{t('description')}</p>
+        <p className="text-sm text-quiet">{t('description')}</p>
         <div className="space-y-1">
-          <label className="block text-xs font-medium uppercase tracking-wide text-bamboo-200/60">
+          <label className="block text-xs font-medium uppercase tracking-wide text-quiet">
             {t('urlLabel')}
           </label>
           <code className="block break-all rounded-lg px-2 py-1.5 font-mono text-xs text-bamboo-100 bg-ink-900">
@@ -378,13 +381,13 @@ function SecretRevealModal({ mint, onClose }: { mint: MintedSecret; onClose: () 
           </code>
         </div>
         <div className="space-y-1">
-          <label className="block text-xs font-medium uppercase tracking-wide text-bamboo-200/60">
+          <label className="block text-xs font-medium uppercase tracking-wide text-quiet">
             {t('secretLabel')}
           </label>
           <code className="block break-all rounded border border-amber-900/50 bg-amber-900/20 px-2 py-1.5 font-mono text-xs text-amber-100">
             {mint.secret}
           </code>
-          <p className="text-xs text-amber-300/80">{t('warning')}</p>
+          <p className="text-xs text-warn">{t('warning')}</p>
         </div>
         <div className="flex justify-end gap-2">
           <button
@@ -392,7 +395,7 @@ function SecretRevealModal({ mint, onClose }: { mint: MintedSecret; onClose: () 
             onClick={copy}
             className="rounded-full bg-[#777]/20 px-4 py-1.5 text-[13px] text-bamboo-100 transition-colors hover:bg-[#777]/30 hover:text-bamboo-50"
           >
-            {copied ? t('copied') : t('copy')}
+            {copied ? t('copied') : failed ? tc('copyFailed') : t('copy')}
           </button>
           <button
             type="button"

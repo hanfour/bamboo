@@ -77,7 +77,9 @@ func (h *HTTPServer) apiIssueIngressToken(w http.ResponseWriter, r *http.Request
 		if !ok {
 			return errIngressNotFound
 		}
-		if peer.ApprovalStatus != "approved" || !slices.Contains(peer.Tags, policy.IngressTag) {
+		// InMesh, not just approved: a peer an admin has disabled
+		// must not be handed a token.
+		if !peer.InMesh() || !slices.Contains(peer.Tags, policy.IngressTag) {
 			return errIngressPeerNotEligible
 		}
 		if err := repo.NewIngressTokens(q).Put(ctx, repo.IngressToken{

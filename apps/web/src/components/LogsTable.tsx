@@ -20,7 +20,7 @@ export function LogsTable({ events }: { events: LogEvent[] }) {
  return (
  <div className="overflow-x-auto">
  <table className="w-full text-[13px]">
- <thead className="border-b border-[#777]/20 text-left text-xs font-medium text-bamboo-200/50">
+ <thead className="border-b border-[#777]/20 text-left text-xs font-medium text-quiet">
  <tr>
  <th className="px-4 py-3 font-medium">{t('columns.occurredAt')}</th>
  <th className="px-4 py-3 font-medium">{t('columns.source')}</th>
@@ -44,7 +44,7 @@ function LogRow({ e }: { e: LogEvent }) {
  const t = useTranslations('logs');
  return (
  <tr className="text-bamboo-100">
- <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-bamboo-200/60">
+ <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-quiet">
  {formatTimestamp(e.occurredAt)}
  </td>
  <td className="px-4 py-3 font-mono text-xs text-bamboo-100">
@@ -53,15 +53,15 @@ function LogRow({ e }: { e: LogEvent }) {
  <td className="px-4 py-3 font-mono text-xs text-bamboo-100">
  {e.destination}
  </td>
- <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-bamboo-200/60">
+ <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-quiet">
  {e.port}
  {e.protocol ? `/${e.protocol.toLowerCase()}` : ''}
  </td>
  <td className="px-4 py-3">
  <ActionBadge action={e.action} t={t} />
  </td>
- <td className="px-4 py-3 font-mono text-xs text-bamboo-200/60">
- {e.matchedRuleId || <span className="text-bamboo-200/40">{t('noRule')}</span>}
+ <td className="px-4 py-3 font-mono text-xs text-quiet">
+ {e.matchedRuleId || <span className="text-quiet">{t('noRule')}</span>}
  </td>
  </tr>
  );
@@ -113,10 +113,10 @@ function LogsEmptyState() {
  <h2 className="text-base font-medium tracking-tight text-bamboo-50">
  {t('title')}
  </h2>
- <p className="text-sm leading-relaxed text-bamboo-200/70">
+ <p className="text-sm leading-relaxed text-quiet">
  {t('body')}
  </p>
- <p className="text-xs text-bamboo-200/60">{t('hint')}</p>
+ <p className="text-xs text-quiet">{t('hint')}</p>
  </div>
  );
 }

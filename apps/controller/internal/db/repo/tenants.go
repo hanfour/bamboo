@@ -4,10 +4,12 @@ package repo
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/hanfour/bamboo/apps/controller/internal/db"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // DefaultTenantCIDR is the IPv4 overlay pool assigned to a tenant that
@@ -95,7 +97,18 @@ func (r *Tenants) GetOrCreate(ctx context.Context, slug, defaultName, defaultIPP
 	if !errIs(err, ErrNotFound) {
 		return nil, err
 	}
-	return r.Create(ctx, defaultName, slug, defaultIPPool)
+	created, cerr := r.Create(ctx, defaultName, slug, defaultIPPool)
+	if cerr == nil {
+		return created, nil
+	}
+	// Two first requests for the same slug race: both find nothing,
+	// one insert wins and the other breaks the unique index. The loser
+	// wanted the tenant to exist, and it does — read it.
+	var pgErr *pgconn.PgError
+	if errors.As(cerr, &pgErr) && pgErr.Code == "23505" {
+		return r.GetBySlug(ctx, slug)
+	}
+	return nil, cerr
 }
 
 // GetByID returns a tenant by primary key.

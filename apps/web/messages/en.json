@@ -5,17 +5,18 @@
     "description": "Manage your private mesh network from one console."
   },
   "nav": {
-    "dashboard": "Dashboard",
+    "dashboard": "Overview",
     "groupNetwork": "Network",
     "groupSystem": "System",
-    "peers": "Peers",
+    "peers": "Devices",
     "users": "Users",
     "dns": "DNS",
     "preAuthKeys": "Pre-auth keys",
     "acl": "Access Policy",
     "logs": "Logs",
     "settings": "Settings",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "breadcrumb": "Breadcrumb"
   },
   "auth": {
     "signIn": "Sign in",
@@ -25,21 +26,132 @@
       "aria": "Account menu",
       "settings": "Settings",
       "tenant": "Tenant"
-    }
+    },
+    "unavailable": "Can't reach the controller"
   },
   "landing": {
     "title": "bamboo",
     "subtitle": "Sign in to manage your mesh.",
     "signInWithGoogle": "Continue with Google",
-    "selfHosted": "Running self-hosted? Use a pre-auth key in the CLI."
+    "selfHosted": "Running self-hosted? Use a pre-auth key in the CLI.",
+    "headline": "Your devices on one private network — and their screens, from anywhere.",
+    "lead": "bamboo connects computers, servers and phones directly to each other over WireGuard, wherever they are.",
+    "points": {
+      "direct": {
+        "title": "Direct, encrypted connections",
+        "desc": "Devices talk to each other, not through a server. A relay steps in only when no direct path exists."
+      },
+      "screens": {
+        "title": "Remote desktop built in",
+        "desc": "Open any device’s screen in the browser, with clipboard, files and sound."
+      },
+      "control": {
+        "title": "You decide who reaches what",
+        "desc": "Approve devices, write access rules, route whole subnets and choose exit nodes."
+      }
+    }
   },
   "login": {
     "title": "Sign in to bamboo"
   },
   "dashboard": {
+    "lead": {
+      "empty": "No devices yet. Add one and it joins a private, encrypted network with the others.",
+      "plain": "{online} of {total} devices are connected to one private, encrypted network.",
+      "paths": "{online} of {total} devices are connected to one private, encrypted network — {pct}% of them reach each other directly, with no server in between."
+    },
+    "stats": {
+      "label": "Network at a glance",
+      "online": "Devices online",
+      "direct": "Direct connections",
+      "directNote": "{direct} direct · {relay} via relay",
+      "noReports": "No device has reported its path yet",
+      "latency": "Median latency",
+      "latencyNote": "Device to device, as each reports it",
+      "traffic": "Traffic",
+      "trafficNote": "↓ {rx} · ↑ {tx}",
+      "relays": "Relays healthy",
+      "relaysNote": "Fallback when a direct path fails",
+      "relaysDown": "{count, plural, one {# relay is down} other {# relays are down}}",
+      "relaysHidden": "Visible to admins",
+      "relaysNone": "None set up: devices connect directly or not at all",
+      "trend": "Last 24 hours: from {min} to {max}"
+    },
+    "map": {
+      "title": "Network map",
+      "label": "Network map: {online} of {total} devices online",
+      "hub": "online",
+      "empty": "The map appears when the first device joins.",
+      "exitNode": "Exit node",
+      "subnet": "Routes a subnet",
+      "screen": "Shares its screen",
+      "more": "{count, plural, one {+ # more device} other {+ # more devices}}",
+      "state": {
+        "direct": "Direct",
+        "relay": "Via relay",
+        "online": "Online",
+        "offline": "Offline"
+      },
+      "edge": "{from} to {to}: {path}"
+    },
+    "attention": {
+      "title": "Needs attention",
+      "none": "Nothing needs you. Every device is approved, every route is decided and the relays answer.",
+      "pendingDevices": {
+        "title": "{count, plural, one {# device waits for approval} other {# devices wait for approval}}",
+        "hint": "They cannot reach anything until you decide."
+      },
+      "relaysDown": {
+        "title": "{count, plural, one {# relay is not answering} other {# relays are not answering}}",
+        "hint": "Devices that cannot connect directly depend on it."
+      },
+      "routesAwaiting": {
+        "title": "{count, plural, one {# subnet route waits for approval} other {# subnet routes wait for approval}}",
+        "hint": "Advertised by a device, not yet in use."
+      },
+      "exitNodesAwaiting": {
+        "title": "{count, plural, one {# exit node waits for approval} other {# exit nodes wait for approval}}",
+        "hint": "Offered by a device, not yet usable."
+      },
+      "recommendations": {
+        "title": "{count, plural, one {# policy recommendation} other {# policy recommendations}}",
+        "hint": "Rules that could be tighter."
+      },
+      "offlineDevices": {
+        "title": "{count, plural, one {# device is offline} other {# devices are offline}}",
+        "hint": "Powered off, asleep, or without a network."
+      },
+      "outdatedClients": {
+        "title": "{count, plural, one {# device runs an old client} other {# devices run an old client}}",
+        "hint": "A newer version is out."
+      }
+    },
+    "does": {
+      "label": "What this network does",
+      "routes": {
+        "title": "Subnet routes",
+        "note": "{routers, plural, one {through # device} other {through # devices}}",
+        "none": "Reach a whole office or cloud network through one device"
+      },
+      "exit": {
+        "title": "Exit nodes",
+        "note": "{count, plural, =0 {No device uses one now} one {# device sends its internet traffic through one} other {# devices send their internet traffic through one}}",
+        "none": "Send a device's internet traffic out through another"
+      },
+      "screens": {
+        "title": "Screens shared",
+        "note": "Open one from the device list",
+        "none": "See and control a device's desktop from the browser"
+      },
+      "policy": {
+        "title": "Access policy",
+        "note": "Who may reach what",
+        "recs": "{count, plural, one {# recommendation open} other {# recommendations open}}"
+      }
+    },
     "title": "Overview",
-    "subtitle": "Peers, policy, and recent activity across your tailnet.",
-    "totalPeers": "Total peers",
+    "subtitle": "Devices, policy, and recent activity across your network.",
+    "totalPeers": "Total devices",
     "online": "Online",
     "offline": "Offline",
     "policyRevision": "Policy revision",
@@ -65,15 +177,15 @@
       }
     },
     "networkCard": "Network",
-    "managePeers": "Manage peers",
-    "offlineCount": "{count, plural, one {# peer offline} other {# peers offline}}",
+    "managePeers": "Manage devices",
+    "offlineCount": "{count, plural, one {# device offline} other {# devices offline}}",
     "policyCard": "Access policy",
     "editPolicy": "Edit policy",
     "policyRevisionValue": "Revision {revision}",
     "tiles": {
       "peers": {
-        "title": "Peers",
-        "desc": "Devices on your network and their MagicDNS names."
+        "title": "Devices",
+        "desc": "Devices on your network and their Mesh DNS names."
       },
       "users": {
         "title": "Users",
@@ -99,15 +211,23 @@
       "days": "{count, plural, one {# day} other {# days}}",
       "less": "Less",
       "more": "More"
-    }
+    },
+    "busiest": {
+      "title": "Busiest devices"
+    },
+    "presenceEmpty": "Connected time appears here once devices have been online for a while: a year of days, darker where the network was busier."
   },
   "peers": {
-    "title": "Peers",
-    "subtitle": "Every device on your tailnet and its MagicDNS name.",
-    "addPeer": "Add peer",
+    "screen": {
+      "open": "Screen",
+      "hint": "Open this device's screen in a new tab. Your computer must be on the mesh; the session runs device to device."
+    },
+    "title": "Devices",
+    "subtitle": "Every device on your network and its Mesh DNS name.",
+    "addPeer": "Add device",
     "newPeer": {
-      "button": "Add peer",
-      "formTitle": "Add a new peer",
+      "button": "Add device",
+      "formTitle": "Add a new device",
       "resultTitle": "Connection info",
       "formHint": "Mint a pre-auth key. Paste it into the bamboo client on the new device to connect.",
       "descriptionLabel": "Description",
@@ -139,7 +259,8 @@
       "linuxCommand": "Linux server: run as one command",
       "linuxHint": "Installs the client, checks its checksum, registers this machine and starts a systemd service. It needs root.",
       "agentPrompt": "Or paste this into a coding agent on that machine",
-      "agentHint": "Works with Claude Code, Codex, Grok and similar. The key is in the text, so paste it only into an agent you trust on that machine."
+      "agentHint": "Works with Claude Code, Codex, Grok and similar. The key is in the text, so paste it only into an agent you trust on that machine.",
+      "requestFailed": "The request did not reach the server. Check the connection and try again."
     },
     "pending": {
       "title": "{count, plural, one {# pending device} other {# pending devices}}",
@@ -148,11 +269,12 @@
       "reject": "Reject",
       "working": "Working…",
       "requestedBy": "from {actor}",
-      "registered": "registered {when}"
+      "registered": "registered {when}",
+      "rejectConfirm": "Reject for good?"
     },
     "search": "Search hostname or tag",
     "columns": {
-      "hostname": "Hostname",
+      "hostname": "Device",
       "dnsName": "DNS name",
       "ip": "IP",
       "owner": "Owner",
@@ -161,14 +283,16 @@
       "clientVersion": "Client ver",
       "status": "Status",
       "lastSeen": "Last seen",
-      "actions": "Actions"
+      "actions": "Actions",
+      "connection": "Connection",
+      "role": "Role"
     },
     "rowMenu": {
-      "aria": "Peer actions",
-      "disable": "Disable peer",
-      "enable": "Enable peer",
-      "delete": "Delete peer",
-      "confirmDelete": "Delete this peer? This cannot be undone.",
+      "aria": "Device actions",
+      "disable": "Disable device",
+      "enable": "Enable device",
+      "delete": "Delete device",
+      "confirmDelete": "Delete this device? This cannot be undone.",
       "confirmYes": "Delete",
       "confirmCancel": "Cancel",
       "working": "Working…",
@@ -182,11 +306,11 @@
       "offline": "Offline",
       "disabled": "Disabled"
     },
-    "empty": "No peers yet. Run bamboo up on a machine to register the first peer.",
+    "empty": "No devices yet. Run bamboo up on a machine to register the first device.",
     "drawer": {
       "close": "Close",
-      "notFound": "Peer not found. It may have been deleted, or the URL contains a stale id.",
-      "fetchError": "Failed to load peer details. Try refreshing the page in a moment.",
+      "notFound": "Device not found. It may have been deleted, or the URL contains a stale id.",
+      "fetchError": "Failed to load device details. Try refreshing the page in a moment.",
       "sections": {
         "basic": "Basic info",
         "wireguard": "WireGuard",
@@ -209,7 +333,7 @@
         "execOn": "Connected. Terminal is enabled.",
         "execOff": "Connected. Terminal is off on this device.",
         "refresh": "Refresh",
-        "mesh": "From another peer on the mesh:",
+        "mesh": "From another device on the mesh:",
         "message": "Message",
         "send": "Send",
         "path": "Path inside the device session directory",
@@ -222,7 +346,7 @@
         "input": "Terminal input",
         "noOutput": "No output yet.",
         "closed": "session closed",
-        "streamClosed": "The terminal stream closed."
+        "streamClosed": "The connection to the terminal was lost. Close it, or start a new one."
       },
       "bandwidth": {
         "window": "Last {window}",
@@ -232,18 +356,18 @@
       "useExitNode": {
         "label": "Route default traffic via",
         "none": "None (direct)",
-        "hint": "Send this peer's internet traffic through an approved exit node. Only exit nodes approved in this tenant appear here."
+        "hint": "Send this device's internet traffic through an approved exit node. Only exit nodes approved in this tenant appear here."
       },
       "advertise": {
-        "routesHint": "This peer is offering to route the following CIDRs. Approve the ones you trust — other peers' allowed_ips merge in only what you approve.",
+        "routesHint": "This device is offering to route the following CIDRs. Approve the ones you trust — other devices' allowed_ips merge in only what you approve.",
         "exitNode": "Approve as exit-node candidate",
         "nat64Egress": "Approve as NAT64 egress candidate"
       },
       "routeConflicts": {
-        "summary": "{count, plural, one {# conflict with another peer} other {# conflicts with other peers}}",
+        "summary": "{count, plural, one {# conflict with another device} other {# conflicts with other devices}}",
         "kind": {
-          "duplicate": "Same CIDR also approved on {host} ({cidr}) — WireGuard picks one peer arbitrarily; the other's traffic is dropped.",
-          "contains": "Overlaps {host}'s narrower {cidr} — traffic to that range routes through {host}, not this peer.",
+          "duplicate": "Same CIDR also approved on {host} ({cidr}) — WireGuard picks one device arbitrarily; the other's traffic is dropped.",
+          "contains": "Overlaps {host}'s narrower {cidr} — traffic to that range routes through {host}, not this device.",
           "contained_by": "Inside {host}'s broader {cidr} — traffic outside this range routes through {host} instead."
         }
       },
@@ -264,11 +388,11 @@
         "lastSeen": "Last seen"
       },
       "actions": {
-        "disable": "Disable peer",
-        "enable": "Enable peer",
+        "disable": "Disable device",
+        "enable": "Enable device",
         "rename": "Rename",
-        "delete": "Delete peer",
-        "confirmDelete": "Delete this peer? This cannot be undone.",
+        "delete": "Delete device",
+        "confirmDelete": "Delete this device? This cannot be undone.",
         "confirmYes": "Delete",
         "confirmCancel": "Cancel"
       },
@@ -315,19 +439,37 @@
           "peer_desk_term": "Opened a terminal",
           "peer_desk_term_close": "Closed a terminal"
         }
+      },
+      "loading": "Loading this device…",
+      "glance": {
+        "latency": "Latency",
+        "received": "Received",
+        "sent": "Sent",
+        "openScreen": "Open screen",
+        "links": "Connected to",
+        "linksNone": "No tunnel is up right now. One opens when this device and another exchange traffic.",
+        "linksMore": "{count, plural, one {+ # more} other {+ # more}}"
       }
     },
     "toolbar": {
       "all": "All",
       "online": "Online",
       "offline": "Offline",
-      "search": "Search peers"
+      "search": "Search devices"
+    },
+    "path": {
+      "direct": "Direct",
+      "relay": "Via relay"
+    },
+    "role": {
+      "exitNode": "Exit node",
+      "subnet": "{count, plural, one {# subnet} other {# subnets}}"
     }
   },
   "preAuthKeys": {
     "title": "Pre-auth keys",
     "subtitle": "Admin-issued keys you paste into a bamboo client on a new device for its first connection. The plaintext is shown once at mint time; afterward only revocation is possible.",
-    "empty": "No pre-auth keys yet. Go to Peers → Add peer to mint one.",
+    "empty": "No pre-auth keys yet. Go to Devices → Add device to mint one.",
     "columns": {
       "description": "Description",
       "status": "Status",
@@ -385,7 +527,7 @@
       "templates": {
         "openMesh": {
           "title": "Open mesh",
-          "description": "Allow every peer to reach every other peer. The default; tighten before production."
+          "description": "Allow every device to reach every other device. The default; tighten before production."
         },
         "devProd": {
           "title": "Dev / prod isolation",
@@ -393,7 +535,7 @@
         },
         "exitNode": {
           "title": "Single exit node",
-          "description": "One tagged peer forwards traffic for the whole tenant; everyone else is unrestricted."
+          "description": "One tagged device forwards traffic for the whole tenant; everyone else is unrestricted."
         }
       }
     },
@@ -405,18 +547,21 @@
       "validateOk": "Parsed OK · {rules} rule(s)",
       "working": "Saving…",
       "errorPrefix": "Failed:",
-      "staleRevision": "Another admin just updated the policy. Cancel, refresh the page, then merge your changes.",
+      "staleRevision": "The policy changed after you started editing. Saving now would undo that change.",
       "savedRevision": "Saved as revision {revision}",
-      "placeholder": "Edit HCL policy here..."
+      "placeholder": "Edit HCL policy here...",
+      "staleDiscard": "Discard my changes",
+      "staleKeep": "Keep my text and save over the new policy",
+      "replaceDraft": "Replace what you have written with this example?"
     },
     "preview": {
-      "descDraft": "Simulate the draft policy against currently-approved peers to see who can reach whom.",
-      "descSaved": "Simulate the saved policy against currently-approved peers to see who can reach whom.",
+      "descDraft": "Simulate the draft policy against currently-approved devices to see who can reach whom.",
+      "descSaved": "Simulate the saved policy against currently-approved devices to see who can reach whom.",
       "run": "Run simulation",
       "working": "Simulating…",
       "error": "Simulation failed",
       "idle": "Click \"Run simulation\" to see the allow / deny matrix.",
-      "emptyPeers": "No approved peers to simulate. Approve at least two devices on the Peers page first.",
+      "emptyPeers": "No approved devices to simulate. Approve at least two devices on the Devices page first.",
       "matrixHeader": "Source ＼ Dest",
       "summary": "{rules} rule(s) · {allowed}/{edges} allowed"
     },
@@ -445,7 +590,8 @@
       "provider": "Provider",
       "createdAt": "Joined",
       "lastSeen": "Last seen",
-      "actions": "Actions"
+      "actions": "Actions",
+      "devices": "Devices"
     },
     "role": {
       "admin": "Admin",
@@ -494,7 +640,8 @@
       "emailNotConfigured": "SMTP is not configured, so no email was sent. Copy the token below and share it with the invitee manually.",
       "copy": "Copy",
       "copied": "Copied",
-      "done": "Done"
+      "done": "Done",
+      "requestFailed": "The request did not reach the server. Check the connection and try again."
     },
     "invitations": {
       "title": "Invitations",
@@ -525,32 +672,33 @@
     "inviteCard": {
       "title": "Invite people",
       "desc": "Send an invitation by email. They sign in with the address you invited, and you choose whether they are an admin."
-    }
+    },
+    "devicesOnline": "{count} online"
   },
   "dns": {
     "title": "DNS",
     "empty": {
-      "title": "MagicDNS not configured yet",
-      "body": "Once enabled, peers can resolve each other by short hostname — e.g. mac-mini.bamboo → 100.64.0.1, no memorizing IPs. The controller auto-derives a DNS-safe label from each peer's hostname on register (migration 00008 onwards).",
+      "title": "Mesh DNS not configured yet",
+      "body": "Once enabled, devices can resolve each other by short hostname — e.g. mac-mini.bamboo → 100.64.0.1, no memorizing IPs. The controller auto-derives a DNS-safe label from each device's hostname on register (migration 00008 onwards).",
       "example": "dig +short mac-mini.bamboo  →  100.64.0.1",
-      "note": "DNS64 (NAT64 prefix + enable switch) is editable once a config row exists; MagicDNS and nameservers are still managed via the controller API. Register a new peer to seed the row."
+      "note": "DNS64 (NAT64 prefix + enable switch) is editable once a config row exists; Mesh DNS and nameservers are still managed via the controller API. Register a new device to seed the row."
     },
-    "subtitle": "Manage tenant DNS settings. DNS64 (NAT64 synthesis) is editable below; MagicDNS and nameservers stay read-only and are managed via the controller API today.",
-    "tenantSection": "Tailnet",
-    "tenantName": "Tailnet name",
-    "magicDnsSection": "MagicDNS",
-    "magicDnsEnabled": "MagicDNS enabled",
-    "magicDnsHint": "When on, peers in this tenant resolve each other by short hostname under the tailnet namespace.",
+    "subtitle": "Manage tenant DNS settings. DNS64 (NAT64 synthesis) is editable below; Mesh DNS and nameservers stay read-only and are managed via the controller API today.",
+    "tenantSection": "Network",
+    "tenantName": "Network name",
+    "magicDnsSection": "Mesh DNS",
+    "magicDnsEnabled": "Mesh DNS enabled",
+    "magicDnsHint": "When on, devices in this tenant resolve each other by short hostname under the network's name.",
     "nameserversSection": "Global nameservers",
-    "nameserversEmpty": "Not set — peers fall back to their local DNS.",
+    "nameserversEmpty": "Not set — devices fall back to their local DNS.",
     "searchDomainsSection": "Search domains",
     "searchDomainsEmpty": "Not set.",
     "overrideSection": "Override local DNS",
-    "overrideEnabled": "Override peer local DNS",
-    "overrideHint": "When on, tenant nameservers replace each peer's local DNS; when off, they're merged.",
+    "overrideEnabled": "Override device local DNS",
+    "overrideHint": "When on, tenant nameservers replace each device's local DNS; when off, they're merged.",
     "dns64Section": "DNS64 / NAT64",
     "dns64Enabled": "Enable DNS64",
-    "dns64Hint": "When on, the client DNS proxy synthesizes AAAA records for IPv4-only names so IPv6-only peers can reach them through a NAT64 egress.",
+    "dns64Hint": "When on, the client DNS proxy synthesizes AAAA records for IPv4-only names so IPv6-only devices can reach them through a NAT64 egress.",
     "nat64Prefix": "NAT64 prefix",
     "nat64PrefixHint": "The /96 used for AAAA synthesis. Keep the well-known 64:ff9b::/96 unless you run a custom translator; leave blank to reset to it.",
     "save": "Save",
@@ -566,10 +714,10 @@
   },
   "logs": {
     "title": "Logs",
-    "subtitle": "Recent policy-evaluation traces from peers in this tenant. Allow/deny decisions are recorded with the matching rule so you can audit access in production.",
+    "subtitle": "Recent policy-evaluation traces from devices in this tenant. Allow/deny decisions are recorded with the matching rule so you can audit access in production.",
     "emptyCard": {
       "title": "No policy evaluations yet",
-      "body": "Decisions populate here as peers send traffic that the controller evaluates against your ACL. You'll need at least two approved peers connected and an active policy before anything appears.",
+      "body": "Decisions populate here as devices send traffic that the controller evaluates against your ACL. You'll need at least two approved devices connected and an active policy before anything appears.",
       "hint": "Once events start flowing they stream in near-real-time; refresh this page to see the latest."
     },
     "columns": {
@@ -685,7 +833,7 @@
   },
   "relays": {
     "title": "Relay servers",
-    "subtitle": "Shared infrastructure that forwards WireGuard packets for peers behind symmetric NAT. The controller probes each relay's /healthz every 30 seconds; relays marked unhealthy are hidden from the relay list clients receive on register.",
+    "subtitle": "Shared infrastructure that forwards WireGuard packets for devices behind symmetric NAT. The controller probes each relay's /healthz every 30 seconds; relays marked unhealthy are hidden from the relay list clients receive on register.",
     "empty": "No relays registered yet. Add one via POST /api/v1/admin/relays (create form coming in a follow-up).",
     "columns": {
       "region": "Region",
@@ -705,36 +853,55 @@
   },
   "ingress": {
     "title": "Public services",
-    "subtitle": "Publish a service running on a peer at https://<label>.<suffix>. Each service needs admin approval; the ingress peer forwards requests to it over the mesh.",
+    "subtitle": "Publish a service running on a device at https://<label>.<suffix>. Each service needs admin approval; the ingress device forwards requests to it over the mesh.",
     "empty": "No public services yet.",
     "errorPrefix": "Error:",
     "generatedRule": "Generated ACL rule, not editable in the policy editor",
-    "columns": { "label": "Label", "url": "URL", "peer": "Peer", "port": "Port", "state": "State", "actions": "Actions" },
-    "state": { "pending": "Pending approval", "approved": "Approved, disabled", "live": "Live", "peerPending": "Peer not approved" },
-    "actions": { "approve": "Approve", "enable": "Enable", "disable": "Disable", "delete": "Delete", "confirmDelete": "Confirm delete", "cancel": "Cancel" },
+    "columns": {
+      "label": "Label",
+      "url": "URL",
+      "peer": "Device",
+      "port": "Port",
+      "state": "State",
+      "actions": "Actions"
+    },
+    "state": {
+      "pending": "Pending approval",
+      "approved": "Approved, disabled",
+      "live": "Live",
+      "peerPending": "Device not approved"
+    },
+    "actions": {
+      "approve": "Approve",
+      "enable": "Enable",
+      "disable": "Disable",
+      "delete": "Delete",
+      "confirmDelete": "Confirm delete",
+      "cancel": "Cancel"
+    },
     "form": {
       "openButton": "Add service",
       "cancel": "Cancel",
-      "peerLabel": "Peer",
+      "peerLabel": "Device",
       "labelLabel": "Label",
       "labelHint": "Lowercase letters, digits and inner hyphens, up to 32 characters.",
       "portLabel": "Target port",
-      "portHint": "1024–65535 on the peer's mesh IP.",
+      "portHint": "1024–65535 on the device's mesh IP.",
       "submit": "Create",
       "invalidLabel": "Use 1–32 lowercase letters, digits or inner hyphens.",
       "reservedLabel": "This label is reserved.",
       "invalidPort": "Port must be between 1024 and 65535.",
-      "peerRequired": "Choose a peer."
+      "peerRequired": "Choose a device."
     },
     "token": {
       "title": "Ingress service token",
-      "description": "The ingress peer uses this token to fetch routes and send request logs. Issuing a new token revokes the old one.",
-      "peerLabel": "Ingress peer (tagged ingress)",
+      "description": "The ingress device uses this token to fetch routes and send request logs. Issuing a new token revokes the old one.",
+      "peerLabel": "Ingress device (tagged ingress)",
       "issue": "Issue token",
       "rotate": "Rotate token",
       "current": "Current token:",
       "none": "No token issued.",
-      "noIngressPeers": "No approved peer has the ingress tag.",
+      "noIngressPeers": "No approved device has the ingress tag.",
       "revealTitle": "Copy this token now",
       "revealHint": "Save it on the VPS as /etc/bamboo-ingress/ingress.token, owned by uid 65532 with mode 0600 (chmod 0600). It is not shown again.",
       "copy": "Copy",
@@ -743,7 +910,7 @@
       "copyFailed": "Copy failed. Select the token and copy it by hand."
     },
     "readiness": {
-      "noIngressPeer": "Not reachable yet: no approved peer has the ingress tag.",
+      "noIngressPeer": "Not reachable yet: no approved device has the ingress tag.",
       "noToken": "Not reachable yet: issue an ingress service token (none issued, or it expired)."
     }
   },
@@ -790,12 +957,12 @@
     },
     "relaysCard": {
       "title": "Relay servers",
-      "description": "Shared infrastructure that forwards WireGuard packets for peers behind symmetric NAT. The controller probes each one every 30s and flags unreachable ones.",
+      "description": "Shared infrastructure that forwards WireGuard packets for devices behind symmetric NAT. The controller probes each one every 30s and flags unreachable ones.",
       "link": "Go to Relay servers"
     },
     "ingressCard": {
       "title": "Public services",
-      "description": "Publish peer services on the internet through the ingress peer, with admin approval.",
+      "description": "Publish device services on the internet through the ingress device, with admin approval.",
       "link": "Go to Public services"
     },
     "auditExportCard": {
@@ -822,9 +989,21 @@
     "expiryHint": "Invitations expire. Ask the admin to re-issue if the link no longer works."
   },
   "common": {
+    "paging": {
+      "label": "Pages",
+      "range": "{from}–{to} of {total}",
+      "position": "Page {page} of {pages}",
+      "previous": "Previous",
+      "next": "Next"
+    },
     "ago": "{value} ago",
     "never": "Never",
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "errorTitle": "This page could not be shown",
+    "errorText": "Something went wrong while loading or saving. Nothing else was changed; try again.",
+    "retry": "Try again",
+    "requestFailed": "The request did not reach the server. Check the connection and try again.",
+    "copyFailed": "Not copied — select it by hand"
   },
   "fetchError": {
     "unauthorized": {
@@ -851,5 +1030,10 @@
     "system": "System",
     "light": "Light",
     "dark": "Dark"
+  },
+  "notFoundPage": {
+    "title": "Page not found",
+    "body": "Nothing lives at this address. It may have moved, or the link is out of date.",
+    "home": "Back to the overview"
   }
 }

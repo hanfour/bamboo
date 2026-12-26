@@ -162,3 +162,73 @@ func (f *fakeOperate) wait(t *testing.T, n int) *bamboov1.DeviceOperateFrame {
 		}
 	}
 }
+
+// reconnectWaits runs RunOperate against a controller that always
+// refuses and returns the waits it took between attempts.
+func reconnectWaits(t *testing.T, attempts int, lasted time.Duration) []time.Duration {
+	t.Helper()
+	desk, err := session.OpenDesk(t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var mu sync.Mutex
+	var waits []time.Duration
+	now := time.Unix(0, 0)
+	prevAfter, prevNow := operateAfter, operateNow
+	defer func() { operateAfter, operateNow = prevAfter, prevNow }()
+	operateNow = func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		return now
+	}
+	operateAfter = func(d time.Duration) <-chan time.Time {
+		mu.Lock()
+		waits = append(waits, d)
+		if len(waits) >= attempts {
+			cancel()
+		}
+		mu.Unlock()
+		ch := make(chan time.Time, 1)
+		ch <- time.Time{}
+		return ch
+	}
+	dial := func(context.Context) (OperateStream, error) {
+		mu.Lock()
+		now = now.Add(lasted) // each attempt "lasts" this long
+		mu.Unlock()
+		return nil, status.Error(codes.Unavailable, "down")
+	}
+	done := make(chan struct{})
+	go func() { RunOperate(ctx, dial, "peer-1", false, desk); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("RunOperate did not stop")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	return append([]time.Duration(nil), waits...)
+}
+
+func TestRunOperateBacksOffUpToTheLimit(t *testing.T) {
+	waits := reconnectWaits(t, 8, 0)
+	want := []time.Duration{1, 2, 4, 8, 16, 30, 30, 30}
+	for i, w := range want {
+		if i >= len(waits) || waits[i] != w*time.Second {
+			t.Fatalf("waits %v, want %v seconds", waits, want)
+		}
+	}
+}
+
+// A connection that lasted starts the wait over; it used to stay at the
+// longest wait for the rest of the process's life.
+func TestRunOperateStartsOverAfterAConnectionThatLasted(t *testing.T) {
+	for _, w := range reconnectWaits(t, 6, 2*time.Minute) {
+		if w != initialBackoff {
+			t.Fatalf("waited %v after a connection that lasted; want %v", w, initialBackoff)
+		}
+	}
+}

@@ -32,6 +32,11 @@ import {
  sumWindow,
 } from '@/lib/bandwidth';
 import type { FetchResult, Peer, PeerEvent } from '@/lib/types';
+import { osName } from '@/lib/os';
+import { effectiveRoutes } from '@/lib/networkSummary';
+import { screenUrl } from './PeerTable';
+import { usePeerLinks } from './PeerLinksContext';
+import { linksOf } from '@/lib/links';
 
 type Props = {
  // peerResult is null when nothing is selected (drawer closed) and
@@ -68,6 +73,9 @@ type Props = {
  // the full peer list; the picker filters out the peer itself.
  exitNodeOptions: Peer[];
  open: boolean;
+ // loading: the drawer was opened for a device whose details are still
+ // on their way.
+ loading?: boolean;
  onClose: () => void;
  // onDeleted fires after a successful delete so PeersView can clear
  // the ?selected= URL query — otherwise the drawer would re-open
@@ -80,10 +88,11 @@ type Props = {
 // forward and link-sharing both work; `peer` is null when the id
 // resolved to 404 (deleted peer or stale link), and the drawer
 // renders a not-found state in that case.
-export function PeerDrawer({ peerResult, events, connectionEvents, routeConflicts, bandwidth, exitNodeOptions, open, onClose, onDeleted }: Props) {
+export function PeerDrawer({ peerResult, events, connectionEvents, routeConflicts, bandwidth, exitNodeOptions, open, loading = false, onClose, onDeleted }: Props) {
  const peer = peerResult?.kind === 'ok' ? peerResult.value : null;
  const t = useTranslations('peers.drawer');
  const tStatus = useTranslations('peers.status');
+ const tf = useTranslations('fetchError');
  const panelRef = useRef<HTMLDivElement>(null);
 
  // Focus management + body scroll lock + ESC + Tab trap. See
@@ -95,6 +104,9 @@ export function PeerDrawer({ peerResult, events, connectionEvents, routeConflict
  return (
  <div
  aria-hidden={!open}
+ // A closed drawer is only moved off screen; inert keeps its
+ // buttons out of the Tab order and away from screen readers.
+ {...(open ? {} : { inert: '' as unknown as undefined })}
  className={`fixed inset-0 z-40 transition ${open ? 'pointer-events-auto' : 'pointer-events-none'}`}
  >
  <div
@@ -108,13 +120,16 @@ export function PeerDrawer({ peerResult, events, connectionEvents, routeConflict
  role="dialog"
  aria-modal="true"
  aria-labelledby="peer-drawer-title"
- className={`absolute right-0 top-0 flex h-full w-full max-w-md flex-col bg-ink-900 shadow-2xl ring-1 ring-[#777]/20 transition-transform ${
- open ? 'translate-x-0' : 'translate-x-full'
+ className={`absolute right-0 top-0 flex h-full w-full max-w-md flex-col bg-ink-900 ring-1 ring-[#777]/20 transition-transform ${
+ // The shadow goes with the open panel: on a closed one, moved just
+ // off screen, it fell back onto the page's right edge.
+ open ? 'translate-x-0 shadow-2xl' : 'translate-x-full'
  }`}
  >
  <DrawerHeader peer={peer} statusLabel={peer ? tStatus(peer.status) : ''} onClose={onClose} closeLabel={t('close')} />
- <div className="flex-1 overflow-y-auto px-6 py-4">
- {renderBody(peerResult, events, connectionEvents, routeConflicts, bandwidth, exitNodeOptions, onDeleted, t)}
+ <div className="flex-1 overflow-y-auto px-6 py-4" aria-busy={loading}>
+ {loading && <DrawerSkeleton label={t('loading')} />}
+ {renderBody(peerResult, events, connectionEvents, routeConflicts, bandwidth, exitNodeOptions, onDeleted, t, tf)}
  </div>
  </div>
  </div>
@@ -144,7 +159,7 @@ function DrawerHeader({
  {peer && (
  <div className="mt-1 flex items-center gap-2">
  <StatusBadge status={peer.status} label={statusLabel} />
- <span className="font-mono text-xs text-bamboo-200/60">{peer.ip}</span>
+ <span className="font-mono text-xs text-quiet">{peer.ip}</span>
  </div>
  )}
  </div>
@@ -152,13 +167,97 @@ function DrawerHeader({
  type="button"
  onClick={onClose}
  aria-label={closeLabel}
- className="-mr-2 -mt-1 rounded p-2 text-bamboo-200/70 hover:bg-ink-800 hover:text-bamboo-50"
+ className="-mr-2 -mt-1 rounded p-2 text-quiet hover:bg-ink-800 hover:text-bamboo-50"
  >
  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
  <path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
  </svg>
  </button>
  </header>
+ );
+}
+
+// Glance is the top of the panel: the four things asked first about a
+// device — how is it reached, how fast, how much has it moved — and what
+// it does for the others. The sections below hold the detail.
+function Glance({ peer }: { peer: Peer }) {
+ const t = useTranslations('peers');
+ const online = peer.status === 'online';
+ const path = online && (peer.connectionPath === 'direct' || peer.connectionPath === 'relay') ? peer.connectionPath : null;
+ const routes = effectiveRoutes(peer);
+ const roles: string[] = [];
+ const { links, names } = usePeerLinks();
+ // Relayed first: those are the ones worth a look. Then the busiest.
+ const mine = linksOf(links, peer.id).sort((x, y) => (x.path === y.path ? y.rxBytes + y.txBytes - (x.rxBytes + x.txBytes) : x.path === 'relay' ? -1 : 1));
+ const shown = mine.slice(0, 6);
+ if (peer.exitNodeApproved) roles.push(t('role.exitNode'));
+ if (routes.length > 0) roles.push(t('role.subnet', { count: routes.length }));
+ return (
+ <div className="space-y-3">
+ <dl className="grid grid-cols-2 gap-2">
+ <GlanceTile label={t('columns.connection')} tone={path === 'relay' ? 'warn' : undefined}>
+ {path ? t(`path.${path}`) : '—'}
+ </GlanceTile>
+ <GlanceTile label={t('drawer.glance.latency')}>
+ {online && typeof peer.connectionLatencyMs === 'number' ? `${peer.connectionLatencyMs} ms` : '—'}
+ </GlanceTile>
+ <GlanceTile label={t('drawer.glance.received')}>{formatBytes(peer.rxBytes)}</GlanceTile>
+ <GlanceTile label={t('drawer.glance.sent')}>{formatBytes(peer.txBytes)}</GlanceTile>
+ </dl>
+ {online && links.length > 0 && (
+ <div className="rounded-lg bg-ink-900 px-3 py-2.5">
+ <div className="text-xs text-quiet">{t('drawer.glance.links')}</div>
+ {mine.length === 0 ? (
+ <p className="mt-1 text-xs text-quiet">{t('drawer.glance.linksNone')}</p>
+ ) : (
+ <ul className="mt-1.5 space-y-1.5">
+ {shown.map((l) => (
+ <li key={l.peerId} className="flex items-center gap-2 text-[13px]">
+ <span aria-hidden className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${l.path === 'relay' ? 'bg-warn' : 'bg-accent'}`} />
+ <span className="min-w-0 flex-1 truncate text-bamboo-50">{names[l.peerId] ?? l.peerId.slice(0, 8)}</span>
+ <span className={`shrink-0 text-xs ${l.path === 'relay' ? 'text-warn' : 'text-quiet'}`}>{t(`path.${l.path}`)}</span>
+ <span className="w-14 shrink-0 text-right text-xs tabular-nums text-quiet">{typeof l.latencyMs === 'number' ? `${l.latencyMs} ms` : '—'}</span>
+ </li>
+ ))}
+ {mine.length > shown.length && <li className="text-xs text-quiet">{t('drawer.glance.linksMore', { count: mine.length - shown.length })}</li>}
+ </ul>
+ )}
+ </div>
+ )}
+ {(roles.length > 0 || (peer.screenSharing && online)) && (
+ <div className="flex flex-wrap items-center gap-2">
+ {roles.map((r) => (
+ <span key={r} className="rounded-md bg-ink-800 px-2 py-1 text-xs text-bamboo-100">
+ {r}
+ </span>
+ ))}
+ {peer.screenSharing && online && (
+ <a
+ href={screenUrl(peer.ip)}
+ target="_blank"
+ rel="noopener noreferrer"
+ title={t('screen.hint')}
+ className="ml-auto inline-flex h-8 items-center gap-2 rounded-full bg-bamboo-50 px-4 text-xs font-medium text-ink-950 transition-colors hover:bg-bamboo-100"
+ >
+ <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden>
+ <rect x="3" y="4" width="18" height="12" rx="2" />
+ <path d="M8 20h8M12 16v4" />
+ </svg>
+ {t('drawer.glance.openScreen')}
+ </a>
+ )}
+ </div>
+ )}
+ </div>
+ );
+}
+
+function GlanceTile({ label, tone, children }: { label: string; tone?: 'warn'; children: React.ReactNode }) {
+ return (
+ <div className="rounded-xl bg-ink-850 px-3 py-2.5">
+ <dt className="text-xs text-quiet">{label}</dt>
+ <dd className={`mt-0.5 text-sm font-medium tabular-nums ${tone === 'warn' ? 'text-warn' : 'text-bamboo-50'}`}>{children}</dd>
+ </div>
  );
 }
 
@@ -185,11 +284,30 @@ function DrawerBody({
 
  return (
  <div className="space-y-6">
+ {/* Nine controls down this long panel report here. The message
+ stays in view wherever the panel is scrolled — a failed Delete at
+ the bottom used to put its error at the top, out of sight, and
+ looked as if nothing had happened — and it is announced. */}
  {error && (
- <div className="rounded-md border border-red-300 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:text-red-400">
+ <div
+ role="alert"
+ className="sticky top-0 z-10 flex items-start justify-between gap-3 rounded-md border border-red-300 bg-ink-950 px-3 py-2 text-sm text-red-700 shadow-lg shadow-ink-950/40 dark:border-red-900/50 dark:text-red-400"
+ >
+ <span>
  {t('errorPrefix')} {error}
+ </span>
+ <button
+ type="button"
+ onClick={() => setError(null)}
+ aria-label={t('close')}
+ className="shrink-0 rounded px-1 text-bad hover:text-red-200"
+ >
+ ×
+ </button>
  </div>
  )}
+
+ <Glance peer={peer} />
 
  <Section title={t('sections.basic')}>
  <HostnameField peer={peer} onError={setError} />
@@ -199,7 +317,7 @@ function DrawerBody({
  label={t('fields.owner')}
  value={peer.ownerEmail ? (peer.ownerDisplayName || peer.ownerEmail) : '—'}
  />
- <Field label={t('fields.os')} value={peer.os || '—'} />
+ <Field label={t('fields.os')} value={osName(peer.os)} />
  <Field label={t('fields.clientVersion')} value={peer.clientVersion || '—'} mono />
  <TagsField peer={peer} onError={setError} />
  </Section>
@@ -232,13 +350,13 @@ function DrawerBody({
  <Field label={t('fields.lastHandshake')} value={formatTimestamp(peer.lastHandshakeAt)} />
  </>
  ) : (
- <p className="text-sm text-bamboo-200/60">{t('empty.noHandshake')}</p>
+ <p className="text-sm text-quiet">{t('empty.noHandshake')}</p>
  )}
  </Section>
 
  <Section title={t('sections.endpoints')}>
  {peer.endpoints.length === 0 ? (
- <p className="text-sm text-bamboo-200/60">{t('empty.endpoints')}</p>
+ <p className="text-sm text-quiet">{t('empty.endpoints')}</p>
  ) : (
  <ul className="space-y-1">
  {peer.endpoints.map((ep) => (
@@ -319,7 +437,7 @@ function HostnameField({ peer, onError }: { peer: Peer; onError: (msg: string | 
 
  return (
  <div className="grid grid-cols-[7rem_1fr] gap-3 text-sm">
- <dt className="text-bamboo-200/60">{t('fields.hostname')}</dt>
+ <dt className="text-quiet">{t('fields.hostname')}</dt>
  <dd className="min-w-0 break-words text-bamboo-50">
  {editing ? (
  <div className="flex gap-2">
@@ -361,12 +479,17 @@ function HostnameField({ peer, onError }: { peer: Peer; onError: (msg: string | 
  ) : (
  <button
  type="button"
- onClick={() => setEditing(true)}
+ onClick={() => {
+ // Start from what is saved now, not from what this field held
+ // when the drawer opened.
+ setDraft(peer.hostname);
+ setEditing(true);
+ }}
  className="group flex items-center gap-2 text-left"
  title={t('inline.editHostname')}
  >
  <span>{peer.hostname}</span>
- <span className="text-xs text-bamboo-200/40 opacity-0 group-hover:opacity-100">
+ <span className="text-xs text-quiet opacity-0 group-hover:opacity-100">
  ✎
  </span>
  </button>
@@ -413,7 +536,7 @@ function DnsNameField({ peer, onError }: { peer: Peer; onError: (msg: string | n
 
  return (
  <div className="grid grid-cols-[7rem_1fr] gap-3 text-sm">
- <dt className="text-bamboo-200/60">{t('fields.dnsName')}</dt>
+ <dt className="text-quiet">{t('fields.dnsName')}</dt>
  <dd className="min-w-0 break-words text-bamboo-50">
  {editing ? (
  <div className="flex gap-2">
@@ -456,21 +579,24 @@ function DnsNameField({ peer, onError }: { peer: Peer; onError: (msg: string | n
  ) : (
  <button
  type="button"
- onClick={() => setEditing(true)}
+ onClick={() => {
+ setDraft(peer.peerDnsName ?? '');
+ setEditing(true);
+ }}
  className="group flex items-center gap-2 text-left"
  title={t('inline.editDnsName')}
  >
  {peer.peerDnsName ? (
  <span className="font-mono text-sm">
  <span>{peer.peerDnsName}</span>
- <span className="text-bamboo-200/40">.bamboo</span>
+ <span className="text-quiet">.bamboo</span>
  </span>
  ) : (
- <span className="font-mono text-sm text-bamboo-200/40">
+ <span className="font-mono text-sm text-quiet">
  {t('inline.dnsNameUnset')}
  </span>
  )}
- <span className="text-xs text-bamboo-200/40 opacity-0 group-hover:opacity-100">
+ <span className="text-xs text-quiet opacity-0 group-hover:opacity-100">
  ✎
  </span>
  </button>
@@ -512,7 +638,7 @@ function TagsField({ peer, onError }: { peer: Peer; onError: (msg: string | null
 
  return (
  <div className="grid grid-cols-[7rem_1fr] gap-3 text-sm">
- <dt className="text-bamboo-200/60">{t('fields.tags')}</dt>
+ <dt className="text-quiet">{t('fields.tags')}</dt>
  <dd className="min-w-0 break-words text-bamboo-50">
  {editing ? (
  <input
@@ -543,18 +669,18 @@ function TagsField({ peer, onError }: { peer: Peer; onError: (msg: string | null
  title={t('inline.editTags')}
  >
  {peer.tags.length === 0 ? (
- <span className="text-bamboo-200/60">{t('empty.tags')}</span>
+ <span className="text-quiet">{t('empty.tags')}</span>
  ) : (
  peer.tags.map((tag) => (
  <span
  key={tag}
- className="rounded-lg px-2 py-0.5 text-xs text-bamboo-200/70 bg-ink-900"
+ className="rounded-lg px-2 py-0.5 text-xs text-quiet bg-ink-900"
  >
  {tag}
  </span>
  ))
  )}
- <span className="text-xs text-bamboo-200/40 opacity-0 group-hover:opacity-100">✎</span>
+ <span className="text-xs text-quiet opacity-0 group-hover:opacity-100">✎</span>
  </button>
  )}
  </dd>
@@ -617,7 +743,7 @@ function AdvertiseSection({
  <Section title={t('sections.advertise')}>
  {peer.advertisedRoutes.length > 0 && (
  <div className="space-y-2">
- <p className="text-xs text-bamboo-200/60">{t('advertise.routesHint')}</p>
+ <p className="text-xs text-quiet">{t('advertise.routesHint')}</p>
  {peer.advertisedRoutes.map((cidr) => (
  <RouteApprovalRow
  key={cidr}
@@ -691,15 +817,15 @@ function RouteApprovalRow({
  <span
  aria-hidden="true"
  title={t('routeConflicts.summary', { count: conflicts.length })}
- className="text-xs text-amber-300"
+ className="text-xs text-warn"
  >
  ⚠ {conflicts.length}
  </span>
  )}
- {pending && <span className="text-xs text-bamboo-200/60">{t('inline.working')}</span>}
+ {pending && <span className="text-xs text-quiet">{t('inline.working')}</span>}
  </label>
  {hasConflicts && (
- <ul className="mt-1.5 space-y-0.5 pl-7 text-[11px] text-amber-200/80">
+ <ul className="mt-1.5 space-y-0.5 pl-7 text-xs text-warn">
  {conflicts.map((c) => (
  <li key={`${c.otherPeerId}:${c.otherCidr}:${c.kind}`}>
  {t(`routeConflicts.kind.${c.kind}` as never, {
@@ -743,7 +869,7 @@ function ExitNodeApprovalRow({
  }}
  />
  <span className="flex-1">{t('advertise.exitNode')}</span>
- {pending && <span className="text-xs text-bamboo-200/60">{t('inline.working')}</span>}
+ {pending && <span className="text-xs text-quiet">{t('inline.working')}</span>}
  </label>
  );
 }
@@ -795,8 +921,8 @@ function UseExitNodeSection({
  ))}
  </select>
  </label>
- <p className="text-xs text-bamboo-200/60">{t('useExitNode.hint')}</p>
- {pending && <span className="text-xs text-bamboo-200/60">{t('inline.working')}</span>}
+ <p className="text-xs text-quiet">{t('useExitNode.hint')}</p>
+ {pending && <span className="text-xs text-quiet">{t('inline.working')}</span>}
  </Section>
  );
 }
@@ -830,7 +956,7 @@ function NAT64EgressApprovalRow({
  }}
  />
  <span className="flex-1">{t('advertise.nat64Egress')}</span>
- {pending && <span className="text-xs text-bamboo-200/60">{t('inline.working')}</span>}
+ {pending && <span className="text-xs text-quiet">{t('inline.working')}</span>}
  </label>
  );
 }
@@ -920,7 +1046,7 @@ function BandwidthSection({ samples }: { samples: PeerBandwidthSample[] }) {
  const t = useTranslations('peers.drawer');
  const deltas = computeDeltas(samples);
  if (deltas.length === 0) {
-  return <p className="text-sm text-bamboo-200/60">{t('empty.bandwidth')}</p>;
+  return <p className="text-sm text-quiet">{t('empty.bandwidth')}</p>;
  }
  const totals = sumWindow(deltas);
  const sentSeries = deltas.map((d) => d.sentBytesPerSec);
@@ -930,7 +1056,7 @@ function BandwidthSection({ samples }: { samples: PeerBandwidthSample[] }) {
  const window = formatRelativeWindow(deltas[0].startedAt, deltas[deltas.length - 1].endedAt);
  return (
   <div className="space-y-3">
-   <p className="text-xs text-bamboo-200/60">{t('bandwidth.window', { window })}</p>
+   <p className="text-xs text-quiet">{t('bandwidth.window', { window })}</p>
    <SparklineRow
     label={t('fields.txBytes')}
     series={sentSeries}
@@ -968,10 +1094,10 @@ function SparklineRow({
  return (
   <div className="space-y-1">
    <div className="flex items-baseline justify-between gap-3 text-xs">
-    <span className="text-bamboo-200/70">{label}</span>
+    <span className="text-quiet">{label}</span>
     <span className="text-bamboo-100">
      {formatBandwidthBytes(total)}
-     <span className="ml-2 text-bamboo-200/60">{t('bandwidth.peak', { rate: formatRate(peak) })}</span>
+     <span className="ml-2 text-quiet">{t('bandwidth.peak', { rate: formatRate(peak) })}</span>
     </span>
    </div>
    <svg
@@ -1025,7 +1151,7 @@ function formatRelativeWindow(start: Date, end: Date): string {
 function ConnectionTimeline({ events }: { events: PeerConnectionEvent[] }) {
  const t = useTranslations('peers.drawer');
  if (events.length === 0) {
- return <p className="text-sm text-bamboo-200/60">{t('empty.connectionTimeline')}</p>;
+ return <p className="text-sm text-quiet">{t('empty.connectionTimeline')}</p>;
  }
  return (
  <ol className="space-y-2" aria-label={t('sections.connectionTimeline')}>
@@ -1039,18 +1165,18 @@ function ConnectionTimeline({ events }: { events: PeerConnectionEvent[] }) {
  <span>{t(`connectionTimeline.path.${pathKey(e.path)}` as never)}</span>
  {e.prevPath && (
  <>
- <span className="text-bamboo-200/40" aria-hidden="true">←</span>
+ <span className="text-quiet" aria-hidden="true">←</span>
  <PathGlyph path={e.prevPath} muted />
- <span className="text-bamboo-200/60">
+ <span className="text-quiet">
  {t(`connectionTimeline.path.${pathKey(e.prevPath)}` as never)}
  </span>
  </>
  )}
  {e.rttMs ? (
- <span className="text-xs text-bamboo-200/50">{e.rttMs}ms</span>
+ <span className="text-xs text-quiet">{e.rttMs}ms</span>
  ) : null}
  </span>
- <span className="shrink-0 text-xs text-bamboo-200/60">
+ <span suppressHydrationWarning className="shrink-0 text-xs text-quiet">
  {formatRelative(e.occurredAt)}
  </span>
  </li>
@@ -1063,7 +1189,7 @@ function ConnectionTimeline({ events }: { events: PeerConnectionEvent[] }) {
 // section and the table column. Mirrors PeerTable.tsx so admins
 // build one mental model for the two surfaces.
 function PathGlyph({ path, muted = false }: { path: PeerConnectionPath; muted?: boolean }) {
- const cls = muted ? 'text-bamboo-200/40' : 'text-bamboo-200/80';
+ const cls = muted ? 'text-quiet' : 'text-bamboo-200/80';
  const glyph = path === 'direct' ? '⚡' : path === 'relay' ? '🔄' : '?';
  return (
  <span aria-hidden="true" className={cls}>
@@ -1093,7 +1219,7 @@ function pathKey(path: PeerConnectionPath): PeerConnectionPath {
 function Timeline({ events }: { events: PeerEvent[] }) {
  const t = useTranslations('peers.drawer');
  if (events.length === 0) {
- return <p className="text-sm text-bamboo-200/60">{t('empty.timeline')}</p>;
+ return <p className="text-sm text-quiet">{t('empty.timeline')}</p>;
  }
  return (
  <ol className="space-y-3">
@@ -1106,11 +1232,11 @@ function Timeline({ events }: { events: PeerEvent[] }) {
  <span className="font-medium text-bamboo-50">
  {actionLabel(t, e.action)}
  </span>
- <span className="shrink-0 text-xs text-bamboo-200/60">
+ <span suppressHydrationWarning className="shrink-0 text-xs text-quiet">
  {formatRelative(e.occurredAt)}
  </span>
  </div>
- <div className="mt-0.5 text-xs text-bamboo-200/60">
+ <div className="mt-0.5 text-xs text-quiet">
  {actorLabel(t, e)}
  </div>
  {e.diff && <DiffRender action={e.action} diff={e.diff} />}
@@ -1173,11 +1299,11 @@ function DiffRender({ action, diff }: { action: string; diff: Record<string, unk
  if (!ft || !('from' in ft) || !('to' in ft)) return null;
  return (
  <li key={key} className="flex flex-wrap items-baseline gap-1">
- <span className="font-medium text-bamboo-200/70">{key}:</span>
- <code className="rounded-lg px-1 font-mono text-bamboo-200/40 line-through decoration-bamboo-200/30 bg-ink-900">
+ <span className="font-medium text-quiet">{key}:</span>
+ <code className="rounded-lg px-1 font-mono text-quiet line-through decoration-bamboo-200/30 bg-ink-900">
  {formatDiffValue(ft.from)}
  </code>
- <span className="text-bamboo-200/40">→</span>
+ <span className="text-quiet">→</span>
  <code className="rounded border border-bamboo-300 px-1 font-mono text-bamboo-200 dark:border-bamboo-700 dark:text-bamboo-300">
  {formatDiffValue(ft.to)}
  </code>
@@ -1192,7 +1318,7 @@ function DiffRender({ action, diff }: { action: string; diff: Record<string, unk
  <ul className="mt-2 space-y-0.5 text-xs">
  {Object.entries(diff).map(([key, val]) => (
  <li key={key} className="flex flex-wrap items-baseline gap-1">
- <span className="text-bamboo-200/60">{key}:</span>
+ <span className="text-quiet">{key}:</span>
  <code className="rounded-lg px-1 font-mono text-bamboo-100 bg-ink-900">
  {formatDiffValue(val)}
  </code>
@@ -1234,6 +1360,7 @@ function renderBody(
  exitNodeOptions: Peer[],
  onDeleted: () => void,
  t: ReturnType<typeof useTranslations>,
+ tf: ReturnType<typeof useTranslations>,
 ) {
  if (peerResult === null) return null;
  switch (peerResult.kind) {
@@ -1254,6 +1381,12 @@ function renderBody(
  );
  case 'notFound':
  return <CenteredMessage tone="muted" message={t('notFound')} />;
+ // Signed out or not allowed used to fall through the switch: an
+ // empty drawer titled "—".
+ case 'unauthorized':
+ return <CenteredMessage tone="error" message={tf('unauthorized.title')} detail={tf('unauthorized.body')} />;
+ case 'forbidden':
+ return <CenteredMessage tone="error" message={tf('forbidden.title')} detail={tf('forbidden.body')} />;
  case 'error':
  return (
  <CenteredMessage
@@ -1263,6 +1396,24 @@ function renderBody(
  />
  );
  }
+}
+
+// DrawerSkeleton stands in for the details while they are fetched, in
+// the shape they will have, so the drawer can open on the click.
+function DrawerSkeleton({ label }: { label: string }) {
+ return (
+ <div role="status" className="space-y-6">
+ <span className="sr-only">{label}</span>
+ {[0, 1, 2].map((section) => (
+ <div key={section} className="space-y-3">
+ <div className="h-3 w-24 animate-pulse rounded bg-[#777]/20 motion-reduce:animate-none" />
+ {[0, 1, 2].map((row) => (
+ <div key={row} className="h-5 animate-pulse rounded bg-[#777]/10 motion-reduce:animate-none" />
+ ))}
+ </div>
+ ))}
+ </div>
+ );
 }
 
 // CenteredMessage is the shared layout for the drawer's two fallback
@@ -1278,9 +1429,9 @@ function CenteredMessage({
  detail?: string;
 }) {
  const colorMain =
- tone === 'error' ? 'text-red-700 dark:text-red-300' : 'text-bamboo-200/60';
+ tone === 'error' ? 'text-red-700 dark:text-red-300' : 'text-quiet';
  const colorDetail =
- tone === 'error' ? 'text-red-600 dark:text-red-400' : 'text-bamboo-200/40';
+ tone === 'error' ? 'text-red-600 dark:text-red-400' : 'text-quiet';
  return (
  <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
  <p className={`text-sm ${colorMain}`}>{message}</p>
@@ -1292,7 +1443,7 @@ function CenteredMessage({
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
  return (
  <section className="space-y-2">
- <h3 className="text-xs font-medium uppercase tracking-wide text-bamboo-200/60">
+ <h3 className="text-xs font-medium uppercase tracking-wide text-quiet">
  {title}
  </h3>
  <div className="space-y-2">{children}</div>
@@ -1311,7 +1462,7 @@ function Field({
 }) {
  return (
  <div className="grid grid-cols-[7rem_1fr] gap-3 text-sm">
- <dt className="text-bamboo-200/60">{label}</dt>
+ <dt className="text-quiet">{label}</dt>
  <dd className={`min-w-0 break-words text-bamboo-50 ${mono ? 'font-mono text-xs' : ''}`}>
  {value}
  </dd>
@@ -1320,11 +1471,10 @@ function Field({
 }
 
 function StatusBadge({ status, label }: { status: Peer['status']; label: string }) {
- // Same dot+label pattern as PeerTable — keep both surfaces visually
- // identical. bamboo-500 solid dot for online (alive), zinc-400 solid
- // for offline, hollow zinc dot for disabled.
+ // Same dot+label pattern as PeerTable, and the same colours: green
+ // for online, a soft dot for offline, a hollow one for disabled.
  const dot = {
- online: 'bg-bamboo-500',
+ online: 'bg-emerald-400',
  offline: 'bg-bamboo-200/30',
  disabled: 'border border-bamboo-200/40 bg-transparent',
  }[status];

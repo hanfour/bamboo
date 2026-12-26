@@ -156,7 +156,8 @@ func TestAllowedIPsFor_DualFamilyBeforeRoutes(t *testing.T) {
 	src := &repo.Peer{IP: "100.64.0.1", IP6: "fdba:1100::6440:1", Tags: []string{"dev"}}
 	dst := &repo.Peer{
 		IP: "100.64.0.5", IP6: "fdba:1100::6440:5", Tags: []string{"prod"},
-		ApprovedRoutes: []string{"10.0.0.0/24"},
+		AdvertisedRoutes: []string{"10.0.0.0/24"},
+		ApprovedRoutes:   []string{"10.0.0.0/24"},
 	}
 	got := allowedIPsFor(nil, src, dst, nat64EgressRoute{})
 	want := []string{"100.64.0.5/32", "fdba:1100::6440:5/128", "10.0.0.0/24"}
@@ -337,5 +338,32 @@ func TestShouldMarkStale(t *testing.T) {
 		if got := shouldMarkStale(c.p, now); got != c.want {
 			t.Errorf("%s: shouldMarkStale = %v, want %v", c.name, got, c.want)
 		}
+	}
+}
+
+// A subnet route is in effect while it is both approved and advertised.
+// A device that stops advertising one — it was restarted without
+// --advertise-routes, or the network behind it is gone — must stop
+// receiving that traffic, even though the approval stays on record.
+func TestAllowedIPsFor_WithdrawnRouteIsNotPushed(t *testing.T) {
+	src := &repo.Peer{IP: "100.64.0.1"}
+	dst := &repo.Peer{
+		IP:               "100.64.0.5",
+		AdvertisedRoutes: []string{"10.2.0.0/24"},
+		ApprovedRoutes:   []string{"10.0.0.0/24", "10.2.0.0/24"},
+	}
+	got := allowedIPsFor(nil, src, dst, nat64EgressRoute{})
+	want := []string{"100.64.0.5/32", "10.2.0.0/24"}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	dst.AdvertisedRoutes = nil
+	if got := allowedIPsFor(nil, src, dst, nat64EgressRoute{}); len(got) != 1 {
+		t.Fatalf("with nothing advertised got %v, want only the peer's own address", got)
+	}
+	// Advertised again: the approval on record takes effect again.
+	dst.AdvertisedRoutes = []string{"10.0.0.0/24"}
+	if got := allowedIPsFor(nil, src, dst, nat64EgressRoute{}); len(got) != 2 || got[1] != "10.0.0.0/24" {
+		t.Fatalf("after advertising again got %v", got)
 	}
 }

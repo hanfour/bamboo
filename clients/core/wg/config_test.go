@@ -354,3 +354,29 @@ func TestBuildDeviceConfig_MalformedSelfIP6Errors(t *testing.T) {
 		t.Error("expected error for malformed self ip6")
 	}
 }
+
+// A peer announced by an event has no allowed-address list. Without a
+// policy it is reachable at both of its mesh addresses, not only v4.
+func TestBuildDeviceConfig_PeerWithoutListGetsBothMeshAddresses(t *testing.T) {
+	priv, err := wg.GeneratePrivateKey()
+	if err != nil {
+		t.Fatalf("key: %v", err)
+	}
+	peerPriv, _ := wg.GeneratePrivateKey()
+	cfg, err := wg.BuildDeviceConfig(priv, &bamboov1.RegisterResponse{
+		Self: &bamboov1.Peer{Id: "self", Ip: "100.64.0.1"},
+		Peers: []*bamboov1.Peer{
+			{Id: "both", Ip: "100.64.0.2", Ip6: "fdba:1100::2", WireguardPublicKey: peerPriv.PublicKey().Base64()},
+		},
+	})
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	if len(cfg.Peers) != 1 {
+		t.Fatalf("peers = %d", len(cfg.Peers))
+	}
+	got := cfg.Peers[0].AllowedIPs
+	if len(got) != 2 || got[0].String() != "100.64.0.2/32" || got[1].String() != "fdba:1100::2/128" {
+		t.Fatalf("allowed = %v, want the v4 /32 and the v6 /128", got)
+	}
+}

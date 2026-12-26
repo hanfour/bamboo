@@ -12,12 +12,17 @@ import {
  fetchPeerConnectionEvents,
  fetchPeerEvents,
  fetchPeerRouteConflicts,
+ fetchLinks,
  fetchPeers,
  type PeerBandwidthSample,
  type PeerConnectionEvent,
  type PeerRouteConflict,
 } from '@/lib/api';
 import type { FetchResult, Peer, PeerEvent } from '@/lib/types';
+import type { Link as PeerLink } from '@/lib/links';
+import { pageTitle } from '@/lib/pageTitle';
+
+export const generateMetadata = () => pageTitle('peers');
 
 type SearchParams = { selected?: string };
 
@@ -36,6 +41,7 @@ export default async function PeersPage({
  selectedRouteConflicts,
  selectedBandwidth,
  me,
+ links,
  ] = await Promise.all([
  fetchPeers(),
  selected ? fetchPeer(selected) : Promise.resolve(null),
@@ -44,6 +50,7 @@ export default async function PeersPage({
  selected ? fetchPeerRouteConflicts(selected) : Promise.resolve([] as PeerRouteConflict[]),
  selected ? fetchPeerBandwidth(selected) : Promise.resolve([] as PeerBandwidthSample[]),
  fetchMe(),
+ fetchLinks(),
  ]);
 
  // The peer table is the page's primary purpose. If we can't load it
@@ -65,6 +72,7 @@ export default async function PeersPage({
  selectedBandwidth={selectedBandwidth}
  selectedId={selected}
  tenantSlug={me.tenantSlug}
+ links={links}
  />
  );
 }
@@ -79,6 +87,7 @@ function Peers({
  selectedBandwidth,
  selectedId,
  tenantSlug,
+ links,
 }: {
  peers: Peer[];
  latestClientVersion?: string;
@@ -89,6 +98,7 @@ function Peers({
  selectedBandwidth: PeerBandwidthSample[];
  selectedId?: string;
  tenantSlug: string;
+ links: PeerLink[];
 }) {
  const t = useTranslations('peers');
  const tKeys = useTranslations('preAuthKeys');
@@ -96,9 +106,10 @@ function Peers({
  <div className="space-y-6">
  <header className="space-y-1.5">
  <h1 className="text-2xl font-medium tracking-tight text-bamboo-50">{t('title')}</h1>
- <p className="text-[13px] text-bamboo-200/60">{t('subtitle')}</p>
+ <p className="text-[13px] text-quiet">{t('subtitle')}</p>
  </header>
  <PeersView
+ links={links}
  actions={
  <>
  <Link

@@ -37,10 +37,11 @@ func (m *memRecorder) all() []Record {
 	return append([]Record(nil), m.recs...)
 }
 
-// wait returns the records once at least n have arrived, or whatever is
-// there after two seconds. The handler records in a defer, after the
-// response has already reached the client, so an assertion made straight
-// after the response can run before the record exists.
+// wait returns the records once there are at least n, or after two
+// seconds whatever there is. The proxy writes a request's record when
+// its handler returns, which is after the client has the whole
+// response: a test that reads straight after the response can be too
+// early, and was on a loaded CI machine.
 func (m *memRecorder) wait(n int) []Record {
 	deadline := time.Now().Add(2 * time.Second)
 	for {
@@ -48,7 +49,7 @@ func (m *memRecorder) wait(n int) []Record {
 		if len(recs) >= n || time.Now().After(deadline) {
 			return recs
 		}
-		time.Sleep(time.Millisecond)
+		time.Sleep(2 * time.Millisecond)
 	}
 }
 

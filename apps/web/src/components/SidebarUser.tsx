@@ -16,6 +16,15 @@ export async function SidebarUser() {
  const t = await getTranslations();
  const me = await fetchMe();
 
+ // Not knowing who this is, is not the same as nobody being signed in.
+ if (me.unavailable) {
+ return (
+ <p role="status" className="px-1 text-center text-xs leading-5 text-quiet">
+ {t('auth.unavailable')}
+ </p>
+ );
+ }
+
  if (!me.authenticated || !me.email) {
  return (
  <Link

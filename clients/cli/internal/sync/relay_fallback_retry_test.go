@@ -37,7 +37,7 @@ func TestFallbackRetriesFailedApply(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		runRelayFallback(ctx, retryStats{}, r, PeerRelayMap{"peer": "relay"}, time.Now().Add(-time.Hour), ticks)
+		runRelayFallback(ctx, retryStats{}, r, PeerRelayMap{"peer": "relay"}, time.Now().Add(-time.Hour), ticks, nil, nil)
 	}()
 	defer func() { cancel(); <-done }()
 	for i := 0; i < 2; i++ {

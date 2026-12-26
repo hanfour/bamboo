@@ -8,14 +8,15 @@
     "dashboard": "總覽",
     "groupNetwork": "網路",
     "groupSystem": "系統",
-    "peers": "節點",
+    "peers": "裝置",
     "users": "成員",
     "dns": "DNS",
     "preAuthKeys": "Pre-auth keys",
     "acl": "存取政策",
     "logs": "日誌",
     "settings": "設定",
-    "signOut": "登出"
+    "signOut": "登出",
+    "breadcrumb": "目前位置"
   },
   "auth": {
     "signIn": "登入",
@@ -25,21 +26,132 @@
       "aria": "帳號選單",
       "settings": "設定",
       "tenant": "租戶"
-    }
+    },
+    "unavailable": "無法連上控制器"
   },
   "landing": {
     "title": "bamboo",
     "subtitle": "登入以管理你的網路。",
     "signInWithGoogle": "使用 Google 登入",
-    "selfHosted": "自架版本請於 CLI 使用 pre-auth key。"
+    "selfHosted": "自架版本請於 CLI 使用 pre-auth key。",
+    "headline": "把你的裝置放進同一個私有網路，並從任何地方看到它們的螢幕。",
+    "lead": "bamboo 用 WireGuard 讓電腦、伺服器和手機彼此直接連線，不論它們在哪裡。",
+    "points": {
+      "direct": {
+        "title": "直接、加密的連線",
+        "desc": "裝置彼此對連，不經過伺服器；只有在無法直連時才由 relay 轉送。"
+      },
+      "screens": {
+        "title": "內建遠端桌面",
+        "desc": "在瀏覽器裡開啟任何裝置的螢幕，含剪貼簿、檔案與聲音。"
+      },
+      "control": {
+        "title": "誰能連到什麼，由你決定",
+        "desc": "核准裝置、撰寫存取規則、轉送整個子網路、指定出口節點。"
+      }
+    }
   },
   "login": {
     "title": "登入 bamboo"
   },
   "dashboard": {
+    "lead": {
+      "empty": "還沒有裝置。加入第一台後，它會和其他裝置組成一個加密的私有網路。",
+      "plain": "{total} 台裝置中有 {online} 台連上同一個加密的私有網路。",
+      "paths": "{total} 台裝置中有 {online} 台連上同一個加密的私有網路，其中 {pct}% 彼此直接連線，中間不經過任何伺服器。"
+    },
+    "stats": {
+      "label": "網路概況",
+      "online": "上線裝置",
+      "direct": "直接連線",
+      "directNote": "直連 {direct} · 經 relay {relay}",
+      "noReports": "還沒有裝置回報連線路徑",
+      "latency": "延遲中位數",
+      "latencyNote": "裝置對裝置，由各裝置回報",
+      "traffic": "流量",
+      "trafficNote": "↓ {rx} · ↑ {tx}",
+      "relays": "Relay 正常",
+      "relaysNote": "無法直連時的備援",
+      "relaysDown": "{count} 台 relay 沒有回應",
+      "relaysHidden": "僅管理員可見",
+      "relaysNone": "尚未設定：裝置只能直連",
+      "trend": "過去 24 小時：{min} 至 {max}"
+    },
+    "map": {
+      "title": "網路圖",
+      "label": "網路圖：{total} 台裝置中 {online} 台上線",
+      "hub": "上線",
+      "empty": "第一台裝置加入後會顯示網路圖。",
+      "exitNode": "出口節點",
+      "subnet": "轉送子網路",
+      "screen": "分享螢幕中",
+      "more": "另有 {count} 台裝置",
+      "state": {
+        "direct": "直連",
+        "relay": "經 relay",
+        "online": "上線",
+        "offline": "離線"
+      },
+      "edge": "{from} 到 {to}：{path}"
+    },
+    "attention": {
+      "title": "需要處理",
+      "none": "沒有需要你處理的事。裝置都已核准、路由都已決定、relay 都有回應。",
+      "pendingDevices": {
+        "title": "{count} 台裝置等待核准",
+        "hint": "在你決定之前，它們連不到任何東西。"
+      },
+      "relaysDown": {
+        "title": "{count} 台 relay 沒有回應",
+        "hint": "無法直連的裝置要靠它。"
+      },
+      "routesAwaiting": {
+        "title": "{count} 條子網路由等待核准",
+        "hint": "裝置已宣告，尚未啟用。"
+      },
+      "exitNodesAwaiting": {
+        "title": "{count} 個出口節點等待核准",
+        "hint": "裝置已提供，尚不能使用。"
+      },
+      "recommendations": {
+        "title": "{count} 則政策建議",
+        "hint": "可以再收緊的規則。"
+      },
+      "offlineDevices": {
+        "title": "{count} 台裝置離線",
+        "hint": "關機、睡眠，或沒有網路。"
+      },
+      "outdatedClients": {
+        "title": "{count} 台裝置的用戶端版本過舊",
+        "hint": "已有新版本。"
+      }
+    },
+    "does": {
+      "label": "這個網路在做什麼",
+      "routes": {
+        "title": "子網路由",
+        "note": "經由 {routers} 台裝置",
+        "none": "透過一台裝置連到整個辦公室或雲端網段"
+      },
+      "exit": {
+        "title": "出口節點",
+        "note": "{count, plural, =0 {目前沒有裝置使用} other {# 台裝置的上網流量由此出去}}",
+        "none": "讓一台裝置的上網流量從另一台出去"
+      },
+      "screens": {
+        "title": "分享中的螢幕",
+        "note": "從裝置列表開啟",
+        "none": "在瀏覽器裡看見並操作裝置的桌面"
+      },
+      "policy": {
+        "title": "存取政策",
+        "note": "誰可以連到什麼",
+        "recs": "{count} 則建議待處理"
+      }
+    },
     "title": "總覽",
-    "subtitle": "你網路裡的節點、政策與最近活動。",
-    "totalPeers": "節點總數",
+    "subtitle": "你網路裡的裝置、政策與最近活動。",
+    "totalPeers": "裝置總數",
     "online": "在線",
     "offline": "離線",
     "policyRevision": "政策版本",
@@ -53,9 +165,9 @@
         "api": "API"
       },
       "action": {
-        "peer_register": "註冊節點",
-        "peer_update": "更新節點",
-        "peer_delete": "刪除節點",
+        "peer_register": "註冊裝置",
+        "peer_update": "更新裝置",
+        "peer_delete": "刪除裝置",
         "policy_update": "更新政策",
         "peer_desk_msg": "送出訊息",
         "peer_desk_put": "上傳檔案",
@@ -65,15 +177,15 @@
       }
     },
     "networkCard": "網路",
-    "managePeers": "管理節點",
-    "offlineCount": "{count} 台節點離線",
+    "managePeers": "管理裝置",
+    "offlineCount": "{count} 台裝置離線",
     "policyCard": "存取政策",
     "editPolicy": "編輯政策",
     "policyRevisionValue": "第 {revision} 版",
     "tiles": {
       "peers": {
-        "title": "節點",
-        "desc": "網路內的裝置與其 MagicDNS 名稱。"
+        "title": "裝置",
+        "desc": "網路內的裝置與其 Mesh DNS 名稱。"
       },
       "users": {
         "title": "成員",
@@ -99,15 +211,23 @@
       "days": "{count} 天",
       "less": "少",
       "more": "多"
-    }
+    },
+    "busiest": {
+      "title": "流量最多的裝置"
+    },
+    "presenceEmpty": "裝置上線一段時間後，這裡會顯示連線時間：一整年的每一天，網路越忙顏色越深。"
   },
   "peers": {
-    "title": "節點",
-    "subtitle": "你網路內的所有裝置與其 MagicDNS 名稱。",
-    "addPeer": "新增節點",
+    "screen": {
+      "open": "螢幕",
+      "hint": "在新分頁開啟這台裝置的螢幕。你的電腦必須在 mesh 內；連線是裝置對裝置。"
+    },
+    "title": "裝置",
+    "subtitle": "你網路內的所有裝置與其 Mesh DNS 名稱。",
+    "addPeer": "新增裝置",
     "newPeer": {
-      "button": "新增節點",
-      "formTitle": "新增節點",
+      "button": "新增裝置",
+      "formTitle": "新增裝置",
       "resultTitle": "連線資訊",
       "formHint": "產生一組 pre-auth key，貼到新裝置上的 bamboo 客戶端即可連線。",
       "descriptionLabel": "備註",
@@ -118,7 +238,7 @@
       "reusableLabel": "可重複使用",
       "reusableHint": "預設為一次性使用。可重複的 key 適合批次部署，但較難輪替。",
       "autoApproveLabel": "自動核准",
-      "autoApproveHint": "預設關閉，由 admin 在「節點」頁手動核准每一個第一次上線的裝置。CI / 公用機等批次場景可勾選自動核准跳過審核。",
+      "autoApproveHint": "預設關閉，由 admin 在「裝置」頁手動核准每一個第一次上線的裝置。CI / 公用機等批次場景可勾選自動核准跳過審核。",
       "submit": "產生 key",
       "cancel": "取消",
       "working": "產生中…",
@@ -139,7 +259,8 @@
       "linuxCommand": "Linux 伺服器：整段貼上執行",
       "linuxHint": "會安裝用戶端、驗證校驗碼、註冊這台機器並啟動 systemd 服務，需要 root。",
       "agentPrompt": "或把這段貼給該機器上的程式碼 agent",
-      "agentHint": "適用 Claude Code、Codex、Grok 等。金鑰就在文字裡，只貼給你信任、且在那台機器上執行的 agent。"
+      "agentHint": "適用 Claude Code、Codex、Grok 等。金鑰就在文字裡，只貼給你信任、且在那台機器上執行的 agent。",
+      "requestFailed": "請求沒有送達伺服器。請檢查連線後再試一次。"
     },
     "pending": {
       "title": "{count, plural, other {# 個待審核裝置}}",
@@ -148,11 +269,12 @@
       "reject": "拒絕",
       "working": "處理中…",
       "requestedBy": "{actor} 申請",
-      "registered": "{when} 註冊"
+      "registered": "{when} 註冊",
+      "rejectConfirm": "確定拒絕？"
     },
     "search": "搜尋主機名稱或標籤",
     "columns": {
-      "hostname": "主機名稱",
+      "hostname": "裝置",
       "dnsName": "DNS 名稱",
       "ip": "IP",
       "owner": "擁有者",
@@ -161,14 +283,16 @@
       "clientVersion": "用戶端版本",
       "status": "狀態",
       "lastSeen": "最後上線",
-      "actions": "操作"
+      "actions": "操作",
+      "connection": "連線",
+      "role": "角色"
     },
     "rowMenu": {
-      "aria": "節點操作",
-      "disable": "停用節點",
-      "enable": "啟用節點",
-      "delete": "刪除節點",
-      "confirmDelete": "確定要刪除此節點？此操作無法復原。",
+      "aria": "裝置操作",
+      "disable": "停用裝置",
+      "enable": "啟用裝置",
+      "delete": "刪除裝置",
+      "confirmDelete": "確定要刪除此裝置？此操作無法復原。",
       "confirmYes": "確定刪除",
       "confirmCancel": "取消",
       "working": "處理中…",
@@ -182,11 +306,11 @@
       "offline": "離線",
       "disabled": "已停用"
     },
-    "empty": "尚無節點。在機器上執行 bamboo up 即可註冊第一個節點。",
+    "empty": "尚無裝置。在機器上執行 bamboo up 即可註冊第一個裝置。",
     "drawer": {
       "close": "關閉",
-      "notFound": "找不到節點。可能已刪除，或網址中的 ID 不正確。",
-      "fetchError": "載入節點資訊失敗，請稍後再試或重新整理頁面。",
+      "notFound": "找不到裝置。可能已刪除，或網址中的 ID 不正確。",
+      "fetchError": "載入裝置資訊失敗，請稍後再試或重新整理頁面。",
       "sections": {
         "basic": "基本資訊",
         "wireguard": "WireGuard",
@@ -222,7 +346,7 @@
         "input": "終端機輸入",
         "noOutput": "尚無輸出。",
         "closed": "工作階段已結束",
-        "streamClosed": "終端機串流已中斷。"
+        "streamClosed": "與終端機的連線中斷了。請關閉它，或重新開一個。"
       },
       "bandwidth": {
         "window": "最近 {window}",
@@ -232,18 +356,18 @@
       "useExitNode": {
         "label": "預設流量路由經由",
         "none": "無(直接連線)",
-        "hint": "將此節點的對外流量導向一個已核准的 exit node。只有本租戶已核准的 exit node 會出現在此。"
+        "hint": "將此裝置的對外流量導向一個已核准的 exit node。只有本租戶已核准的 exit node 會出現在此。"
       },
       "advertise": {
-        "routesHint": "此節點宣告以下 CIDR 可由它轉發。請核可你信任的範圍 —— 只有核可的部分才會合併進其他節點的 allowed_ips。",
+        "routesHint": "此裝置宣告以下 CIDR 可由它轉發。請核可你信任的範圍 —— 只有核可的部分才會合併進其他裝置的 allowed_ips。",
         "exitNode": "核可作為 exit-node",
         "nat64Egress": "核可作為 NAT64 egress"
       },
       "routeConflicts": {
-        "summary": "{count, plural, other {與 # 個其他節點有路由衝突}}",
+        "summary": "{count, plural, other {與 # 個其他裝置有路由衝突}}",
         "kind": {
           "duplicate": "相同 CIDR 也在 {host}（{cidr}）上被核可 —— WireGuard 會任選其中一邊，另一邊的流量會被丟棄。",
-          "contains": "與 {host} 較小的 {cidr} 重疊 —— 該範圍內的流量會走 {host}，不是這個節點。",
+          "contains": "與 {host} 較小的 {cidr} 重疊 —— 該範圍內的流量會走 {host}，不是這個裝置。",
           "contained_by": "落在 {host} 較大的 {cidr} 範圍內 —— 此範圍以外的流量會改走 {host}。"
         }
       },
@@ -264,11 +388,11 @@
         "lastSeen": "最後上線"
       },
       "actions": {
-        "disable": "停用節點",
-        "enable": "啟用節點",
+        "disable": "停用裝置",
+        "enable": "啟用裝置",
         "rename": "重新命名",
-        "delete": "刪除節點",
-        "confirmDelete": "確定要刪除此節點？此操作無法復原。",
+        "delete": "刪除裝置",
+        "confirmDelete": "確定要刪除此裝置？此操作無法復原。",
         "confirmYes": "確定刪除",
         "confirmCancel": "取消"
       },
@@ -306,28 +430,46 @@
           "api": "API"
         },
         "action": {
-          "peer_register": "註冊節點",
-          "peer_update": "更新節點",
-          "peer_delete": "刪除節點",
+          "peer_register": "註冊裝置",
+          "peer_update": "更新裝置",
+          "peer_delete": "刪除裝置",
           "peer_desk_msg": "送出訊息",
           "peer_desk_put": "上傳檔案",
           "peer_desk_get": "下載檔案",
           "peer_desk_term": "開啟終端機",
           "peer_desk_term_close": "關閉終端機"
         }
+      },
+      "loading": "正在載入這台裝置…",
+      "glance": {
+        "latency": "延遲",
+        "received": "已接收",
+        "sent": "已傳送",
+        "openScreen": "開啟螢幕",
+        "links": "目前連線",
+        "linksNone": "目前沒有開啟的通道。這台裝置與其他裝置有流量時才會建立。",
+        "linksMore": "另有 {count} 條"
       }
     },
     "toolbar": {
       "all": "全部",
       "online": "在線",
       "offline": "離線",
-      "search": "搜尋節點"
+      "search": "搜尋裝置"
+    },
+    "path": {
+      "direct": "直連",
+      "relay": "經 relay"
+    },
+    "role": {
+      "exitNode": "出口節點",
+      "subnet": "{count} 個子網路"
     }
   },
   "preAuthKeys": {
     "title": "Pre-auth keys",
-    "subtitle": "由管理員產生、給新節點貼進客戶端用於首次連線的金鑰。產生後即顯示一次明文；之後僅能撤銷。",
-    "empty": "尚未產生任何 pre-auth key。前往「節點」頁點「新增節點」即可產生第一支。",
+    "subtitle": "由管理員產生、給新裝置貼進客戶端用於首次連線的金鑰。產生後即顯示一次明文；之後僅能撤銷。",
+    "empty": "尚未產生任何 pre-auth key。前往「裝置」頁點「新增裝置」即可產生第一支。",
     "columns": {
       "description": "備註",
       "status": "狀態",
@@ -385,7 +527,7 @@
       "templates": {
         "openMesh": {
           "title": "開放網狀（Open mesh）",
-          "description": "所有節點互通。新租戶預設值；上線前請收緊。"
+          "description": "所有裝置互通。新租戶預設值；上線前請收緊。"
         },
         "devProd": {
           "title": "Dev / Prod 隔離",
@@ -393,7 +535,7 @@
         },
         "exitNode": {
           "title": "單一出口節點",
-          "description": "選一個標 tag 的節點作為整租戶的出口；其他節點不受限。"
+          "description": "選一個標 tag 的裝置作為整租戶的出口；其他裝置不受限。"
         }
       }
     },
@@ -405,18 +547,21 @@
       "validateOk": "解析成功：{rules} 條規則",
       "working": "儲存中…",
       "errorPrefix": "失敗：",
-      "staleRevision": "另一位管理員剛剛更新了政策。請取消後重新載入頁面再合併你的修改。",
+      "staleRevision": "你開始編輯之後，政策已經被更新過。現在儲存會把那次更新蓋掉。",
       "savedRevision": "已儲存為版本 {revision}",
-      "placeholder": "在此編輯 HCL 政策..."
+      "placeholder": "在此編輯 HCL 政策...",
+      "staleDiscard": "捨棄我的修改",
+      "staleKeep": "保留我的內容，覆蓋新的政策",
+      "replaceDraft": "要用這個範例取代你已經寫的內容嗎？"
     },
     "preview": {
-      "descDraft": "在目前編輯中的草稿上模擬，顯示節點之間是否可互相連線。",
-      "descSaved": "在目前已儲存的政策上模擬，顯示節點之間是否可互相連線。",
+      "descDraft": "在目前編輯中的草稿上模擬，顯示裝置之間是否可互相連線。",
+      "descSaved": "在目前已儲存的政策上模擬，顯示裝置之間是否可互相連線。",
       "run": "執行模擬",
       "working": "模擬中…",
       "error": "模擬失敗",
       "idle": "點擊「執行模擬」以查看 allow / deny 矩陣。",
-      "emptyPeers": "目前沒有已核准的節點，無法模擬。先在「節點」頁核准至少兩個裝置。",
+      "emptyPeers": "目前沒有已核准的裝置，無法模擬。先在「裝置」頁核准至少兩個裝置。",
       "matrixHeader": "來源 ＼ 目的地",
       "summary": "{rules} 條規則 · {allowed}/{edges} 對允許"
     },
@@ -445,7 +590,8 @@
       "provider": "登入方式",
       "createdAt": "加入時間",
       "lastSeen": "最後活動",
-      "actions": "操作"
+      "actions": "操作",
+      "devices": "裝置"
     },
     "role": {
       "admin": "管理員",
@@ -494,7 +640,8 @@
       "emailNotConfigured": "SMTP 尚未設定，未自動寄信。請手動複製 token 分享給對方。",
       "copy": "複製",
       "copied": "已複製",
-      "done": "完成"
+      "done": "完成",
+      "requestFailed": "請求沒有送達伺服器。請檢查連線後再試一次。"
     },
     "invitations": {
       "title": "邀請",
@@ -525,32 +672,33 @@
     "inviteCard": {
       "title": "邀請成員",
       "desc": "用電子郵件寄出邀請。對方需用被邀請的信箱登入，你可以決定他是否為管理員。"
-    }
+    },
+    "devicesOnline": "{count} 台在線"
   },
   "dns": {
     "title": "DNS",
-    "subtitle": "租戶的 DNS 設定。下方的 DNS64(NAT64 合成)可編輯;MagicDNS 與 nameservers 目前仍為唯讀,透過 controller API 管理。",
+    "subtitle": "租戶的 DNS 設定。下方的 DNS64(NAT64 合成)可編輯;Mesh DNS 與 nameservers 目前仍為唯讀,透過 controller API 管理。",
     "empty": {
-      "title": "MagicDNS 尚未設定",
-      "body": "啟用 MagicDNS 後，租戶內的節點可以用短主機名互相連線——例如 mac-mini.bamboo 直達 100.64.0.1，不必背 IP。控制器會自動依 hostname 派生 DNS 名稱（migration 00008 之後產生）。",
+      "title": "Mesh DNS 尚未設定",
+      "body": "啟用 Mesh DNS 後，租戶內的裝置可以用短主機名互相連線——例如 mac-mini.bamboo 直達 100.64.0.1，不必背 IP。控制器會自動依 hostname 派生 DNS 名稱（migration 00008 之後產生）。",
       "example": "dig +short mac-mini.bamboo  →  100.64.0.1",
       "note": "目前 controller 端的 PUT/PATCH 寫入端點尚未實作；可透過註冊新 peer 觸發初次寫入，或於下一輪 Web 設定 UI 上線後直接編輯。"
     },
-    "tenantSection": "Tailnet",
-    "tenantName": "Tailnet 名稱",
-    "magicDnsSection": "MagicDNS",
-    "magicDnsEnabled": "啟用 MagicDNS",
-    "magicDnsHint": "啟用後，租戶內節點可用短主機名解析彼此（依 tailnet 命名空間）。",
+    "tenantSection": "網路",
+    "tenantName": "網路名稱",
+    "magicDnsSection": "Mesh DNS",
+    "magicDnsEnabled": "啟用 Mesh DNS",
+    "magicDnsHint": "啟用後，租戶內裝置可用短主機名解析彼此（依網路的名稱）。",
     "nameserversSection": "全域 Nameservers",
-    "nameserversEmpty": "尚未設定 — 節點將使用自身的本地 DNS。",
+    "nameserversEmpty": "尚未設定 — 裝置將使用自身的本地 DNS。",
     "searchDomainsSection": "搜尋網域",
     "searchDomainsEmpty": "尚未設定。",
     "overrideSection": "覆寫本地 DNS",
-    "overrideEnabled": "覆寫節點本地 DNS 設定",
-    "overrideHint": "啟用後，節點以租戶 nameservers 取代本機 DNS；停用時為合併。",
+    "overrideEnabled": "覆寫裝置本地 DNS 設定",
+    "overrideHint": "啟用後，裝置以租戶 nameservers 取代本機 DNS；停用時為合併。",
     "dns64Section": "DNS64 / NAT64",
     "dns64Enabled": "啟用 DNS64",
-    "dns64Hint": "啟用後,用戶端 DNS proxy 會為僅有 IPv4 的名稱合成 AAAA 記錄,讓純 IPv6 節點可透過 NAT64 egress 連線。",
+    "dns64Hint": "啟用後,用戶端 DNS proxy 會為僅有 IPv4 的名稱合成 AAAA 記錄,讓純 IPv6 裝置可透過 NAT64 egress 連線。",
     "nat64Prefix": "NAT64 前綴",
     "nat64PrefixHint": "用於 AAAA 合成的 /96。除非自行架設 translator,否則請維持公認的 64:ff9b::/96;留空則重置為預設值。",
     "save": "儲存",
@@ -566,10 +714,10 @@
   },
   "logs": {
     "title": "日誌",
-    "subtitle": "本租戶內各節點最近的政策判定紀錄。每一筆 allow / deny 都會附上命中的規則，方便正式環境的存取稽核。",
+    "subtitle": "本租戶內各裝置最近的政策判定紀錄。每一筆 allow / deny 都會附上命中的規則，方便正式環境的存取稽核。",
     "emptyCard": {
       "title": "尚未有任何政策判定紀錄",
-      "body": "Controller 會在節點之間有實際流量、且能對應到 ACL 規則時，把判定結果記錄到這裡。請先讓至少兩個已核准的節點上線、並設定好政策後再來查看。",
+      "body": "Controller 會在裝置之間有實際流量、且能對應到 ACL 規則時，把判定結果記錄到這裡。請先讓至少兩個已核准的裝置上線、並設定好政策後再來查看。",
       "hint": "開始有事件後會接近即時地進來；重新整理本頁即可看到最新紀錄。"
     },
     "columns": {
@@ -685,7 +833,7 @@
   },
   "relays": {
     "title": "Relay 伺服器",
-    "subtitle": "共用基礎設施，協助位於對稱 NAT 後的節點轉發 WireGuard 封包。Controller 每 30 秒探測一次各台 relay 的 /healthz；被標記為不健康的 relay 不會出現在 client 註冊時收到的清單裡。",
+    "subtitle": "共用基礎設施，協助位於對稱 NAT 後的裝置轉發 WireGuard 封包。Controller 每 30 秒探測一次各台 relay 的 /healthz；被標記為不健康的 relay 不會出現在 client 註冊時收到的清單裡。",
     "empty": "尚未註冊任何 relay。可透過 POST /api/v1/admin/relays 新增（建立表單預計後續上線）。",
     "columns": {
       "region": "地區",
@@ -705,36 +853,55 @@
   },
   "ingress": {
     "title": "公開服務",
-    "subtitle": "把節點上的服務發布在 https://<label>.<suffix>。每個服務都要管理員核准，由入口節點經 mesh 轉送請求。",
+    "subtitle": "把裝置上的服務發布在 https://<label>.<suffix>。每個服務都要管理員核准，由入口裝置經 mesh 轉送請求。",
     "empty": "尚無公開服務。",
     "errorPrefix": "錯誤：",
     "generatedRule": "系統產生的 ACL 規則，不能在政策編輯器修改",
-    "columns": { "label": "名稱", "url": "網址", "peer": "節點", "port": "埠號", "state": "狀態", "actions": "操作" },
-    "state": { "pending": "待核准", "approved": "已核准，未啟用", "live": "上線中", "peerPending": "節點未核准" },
-    "actions": { "approve": "核准", "enable": "啟用", "disable": "停用", "delete": "刪除", "confirmDelete": "確認刪除", "cancel": "取消" },
+    "columns": {
+      "label": "名稱",
+      "url": "網址",
+      "peer": "裝置",
+      "port": "埠號",
+      "state": "狀態",
+      "actions": "操作"
+    },
+    "state": {
+      "pending": "待核准",
+      "approved": "已核准，未啟用",
+      "live": "上線中",
+      "peerPending": "裝置未核准"
+    },
+    "actions": {
+      "approve": "核准",
+      "enable": "啟用",
+      "disable": "停用",
+      "delete": "刪除",
+      "confirmDelete": "確認刪除",
+      "cancel": "取消"
+    },
     "form": {
       "openButton": "新增服務",
       "cancel": "取消",
-      "peerLabel": "節點",
+      "peerLabel": "裝置",
       "labelLabel": "名稱",
       "labelHint": "小寫英文字母、數字與中間的連字號，最多 32 個字元。",
       "portLabel": "目標埠號",
-      "portHint": "節點 mesh IP 上的 1024–65535。",
+      "portHint": "裝置 mesh IP 上的 1024–65535。",
       "submit": "建立",
       "invalidLabel": "請使用 1–32 個小寫英文字母、數字或中間的連字號。",
       "reservedLabel": "這個名稱是保留字。",
       "invalidPort": "埠號必須介於 1024 與 65535。",
-      "peerRequired": "請選擇節點。"
+      "peerRequired": "請選擇裝置。"
     },
     "token": {
       "title": "入口服務權杖",
-      "description": "入口節點用這個權杖取得路由並回傳請求紀錄。發新權杖會讓舊權杖失效。",
-      "peerLabel": "入口節點（帶 ingress 標籤）",
+      "description": "入口裝置用這個權杖取得路由並回傳請求紀錄。發新權杖會讓舊權杖失效。",
+      "peerLabel": "入口裝置（帶 ingress 標籤）",
       "issue": "發放權杖",
       "rotate": "更換權杖",
       "current": "目前權杖：",
       "none": "尚未發放權杖。",
-      "noIngressPeers": "沒有帶 ingress 標籤的已核准節點。",
+      "noIngressPeers": "沒有帶 ingress 標籤的已核准裝置。",
       "revealTitle": "現在複製這個權杖",
       "revealHint": "存到 VPS 的 /etc/bamboo-ingress/ingress.token，擁有者 uid 65532，權限 0600（chmod 0600）。之後不會再顯示。",
       "copy": "複製",
@@ -743,7 +910,7 @@
       "copyFailed": "複製失敗，請選取權杖後手動複製。"
     },
     "readiness": {
-      "noIngressPeer": "尚無法連線：沒有帶 ingress 標籤的已核准節點。",
+      "noIngressPeer": "尚無法連線：沒有帶 ingress 標籤的已核准裝置。",
       "noToken": "尚無法連線：請發放入口服務權杖（尚未發放或已過期）。"
     }
   },
@@ -775,7 +942,7 @@
     },
     "preAuthKeysCard": {
       "title": "Pre-auth keys",
-      "description": "管理租戶可發行的連線金鑰，給新節點首次連線使用。",
+      "description": "管理租戶可發行的連線金鑰，給新裝置首次連線使用。",
       "link": "前往 Pre-auth keys"
     },
     "webhooksCard": {
@@ -790,12 +957,12 @@
     },
     "relaysCard": {
       "title": "Relay 伺服器",
-      "description": "共用基礎設施，協助位於對稱 NAT 後的節點轉發 WireGuard 封包。Controller 每 30 秒探測一次，無法到達者會自動隱藏。",
+      "description": "共用基礎設施，協助位於對稱 NAT 後的裝置轉發 WireGuard 封包。Controller 每 30 秒探測一次，無法到達者會自動隱藏。",
       "link": "前往 Relay 伺服器"
     },
     "ingressCard": {
       "title": "公開服務",
-      "description": "經入口節點把節點上的服務發布到網際網路，需管理員核准。",
+      "description": "經入口裝置把裝置上的服務發布到網際網路，需管理員核准。",
       "link": "前往公開服務"
     },
     "auditExportCard": {
@@ -822,9 +989,21 @@
     "expiryHint": "邀請有時效，過期需請管理員重新建立。"
   },
   "common": {
+    "paging": {
+      "label": "分頁",
+      "range": "第 {from}–{to} 筆，共 {total} 筆",
+      "position": "第 {page} / {pages} 頁",
+      "previous": "上一頁",
+      "next": "下一頁"
+    },
     "ago": "{value} 前",
     "never": "從未",
-    "loading": "載入中…"
+    "loading": "載入中…",
+    "errorTitle": "這個頁面無法顯示",
+    "errorText": "載入或儲存時發生問題。其他內容沒有被更動，請再試一次。",
+    "retry": "再試一次",
+    "requestFailed": "請求沒有送達伺服器。請檢查連線後再試一次。",
+    "copyFailed": "沒有複製成功，請手動選取"
   },
   "fetchError": {
     "unauthorized": {
@@ -851,5 +1030,10 @@
     "system": "跟隨系統",
     "light": "淺色",
     "dark": "深色"
+  },
+  "notFoundPage": {
+    "title": "找不到這個頁面",
+    "body": "這個網址沒有內容，可能已經搬移，或連結過期了。",
+    "home": "回到總覽"
   }
 }

@@ -67,7 +67,7 @@ export function UserMenu({
  </span>
  <span className="min-w-0 flex-1">
  <span className="block truncate text-[13px] leading-[18px] text-bamboo-50">{email}</span>
- <span className="block truncate text-[11px] leading-4 text-bamboo-200/60">{tenantSlug}</span>
+ <span className="block truncate text-xs leading-4 text-quiet">{tenantSlug}</span>
  </span>
  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0 text-bamboo-300/80" aria-hidden>
  <path d="M8 9l4-4 4 4" />
@@ -79,7 +79,7 @@ export function UserMenu({
  role="menu"
  className="absolute inset-x-0 bottom-full z-40 mb-2 overflow-hidden rounded-xl bg-ink-850 p-1 shadow-xl ring-1 ring-[#777]/30"
  >
- <div className="px-3 py-2 text-[11px] text-bamboo-200/60">
+ <div className="px-3 py-2 text-xs text-quiet">
  {labels.tenant}: {tenantSlug}
  </div>
  <div className="px-3 py-2">
