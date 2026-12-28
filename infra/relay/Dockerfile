@@ -3,7 +3,7 @@
 # Multi-stage build for the bamboo relay binary. Final image is a
 # distroless static container — ~12 MB compressed, no shell, no libc.
 
-FROM golang:1.25-alpine AS build
+FROM golang:1.26-alpine AS build
 WORKDIR /src
 
 # Relay is its own Go module with no intra-repo dependencies; build

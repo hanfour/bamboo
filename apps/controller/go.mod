@@ -1,6 +1,6 @@
 module github.com/hanfour/bamboo/apps/controller
 
-go 1.25.7
+go 1.26.12
 
 require (
 	github.com/ClickHouse/clickhouse-go/v2 v2.45.0

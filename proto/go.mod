@@ -1,6 +1,6 @@
 module github.com/hanfour/bamboo/proto
 
-go 1.25.7
+go 1.26.12
 
 require (
 	google.golang.org/grpc v1.80.0
