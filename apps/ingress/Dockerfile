@@ -3,7 +3,7 @@
 # bamboo-ingress: distroless static image. Built standalone (no go.work),
 # like the relay. Runs with network_mode: host in infra/full.
 
-FROM golang:1.26-alpine AS build
+FROM golang:1.27-alpine AS build
 WORKDIR /src
 COPY apps/ingress ./apps/ingress
 WORKDIR /src/apps/ingress
