@@ -6,7 +6,7 @@
 # Build context must be the repository root (so go.work + every
 # referenced module is visible).
 
-FROM golang:1.26-alpine AS build
+FROM golang:1.27-alpine AS build
 WORKDIR /src
 
 # Controller is its own Go module; build it standalone (no go.work
