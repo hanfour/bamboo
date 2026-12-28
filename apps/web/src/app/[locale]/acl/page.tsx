@@ -10,6 +10,9 @@ import {
 import type { AclPolicy, PolicyHistoryRow } from '@/lib/types';
 import { AclEditor } from '@/components/AclEditor';
 import { FetchErrorState } from '@/components/FetchErrorState';
+import { pageTitle } from '@/lib/pageTitle';
+
+export const generateMetadata = () => pageTitle('acl');
 
 export default async function AclPage() {
  const [policy, recommendations, revisions] = await Promise.all([
@@ -53,7 +56,7 @@ function Acl({
  <header className="space-y-1.5">
  <h1 className="text-2xl font-medium tracking-tight text-bamboo-50">{t("title")}</h1>
  </header>
- <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-bamboo-200/60">
+ <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-quiet">
  {t('empty')}
  </p>
  </div>
@@ -64,7 +67,7 @@ function Acl({
  <div className="space-y-6">
  <header className="space-y-1.5">
  <h1 className="text-2xl font-medium tracking-tight text-bamboo-50">{t("title")}</h1>
- <p className="text-[13px] text-bamboo-200/60">
+ <p className="text-[13px] text-quiet">
  {t('revision')}: <span className="font-mono">{policy.revision}</span>
  {policy.updatedAt && (
  <>
@@ -85,7 +88,7 @@ function Acl({
  />
 
  <section className="space-y-2">
- <h2 className="text-sm font-medium uppercase tracking-wide text-bamboo-200/60">
+ <h2 className="text-sm font-medium uppercase tracking-wide text-quiet">
  {t('rules')}
  </h2>
  <ul className="space-y-2">
@@ -95,7 +98,7 @@ function Acl({
  className="rounded-2xl p-4 bg-ink-900"
  >
  <div className="flex flex-wrap items-baseline justify-between gap-2">
- <code className="font-mono text-xs text-bamboo-200/60">
+ <code className="font-mono text-xs text-quiet">
  {r.id}
  </code>
  <span
@@ -109,19 +112,19 @@ function Acl({
  </span>
  </div>
  {r.description && (
- <p className="mt-2 text-sm text-bamboo-200/70 dark:text-bamboo-100">
+ <p className="mt-2 text-sm text-quiet dark:text-bamboo-100">
  {r.description}
  </p>
  )}
  <dl className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
  <div>
- <dt className="text-bamboo-200/60">
+ <dt className="text-quiet">
  {t('rule.sources')}
  </dt>
  <dd className="mt-0.5 font-mono">{r.sources.join(', ')}</dd>
  </div>
  <div>
- <dt className="text-bamboo-200/60">
+ <dt className="text-quiet">
  {t('rule.destinations')}
  </dt>
  <dd className="mt-0.5 font-mono">{r.destinations.join(', ')}</dd>
@@ -134,7 +137,7 @@ function Acl({
 
  {recommendations.length > 0 && (
  <section className="space-y-3">
- <h2 className="text-sm font-medium uppercase tracking-wide text-bamboo-200/60">
+ <h2 className="text-sm font-medium uppercase tracking-wide text-quiet">
  AI recommendations
  </h2>
  <ul className="space-y-3">

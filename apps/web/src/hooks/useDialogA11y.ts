@@ -27,6 +27,9 @@ type Args = {
   // role='dialog' aria-modal='true' declares). Small inline modals
   // (e.g. NewPeerButton) can opt in too.
   trapTab?: boolean;
+  // closeOnEscape: false for a dialog that shows something once (a
+  // secret) and is closed only by its own button.
+  closeOnEscape?: boolean;
 };
 
 // useDialogA11y wires the three pieces of dialog accessibility every
@@ -38,7 +41,7 @@ type Args = {
 // the same logic had landed twice. Keeps both call sites consistent
 // and means future a11y improvements (focus visibility, aria-modal
 // background inert) need to be made in one place.
-export function useDialogA11y({ open, onClose, panelRef, trapTab = false }: Args): void {
+export function useDialogA11y({ open, onClose, panelRef, trapTab = false, closeOnEscape = true }: Args): void {
   // Focus on open + restore on close. Capture previous focus
   // synchronously when the effect fires; defer the move-into-panel
   // by a microtask so the slide-in / fade transition has started
@@ -80,7 +83,7 @@ export function useDialogA11y({ open, onClose, panelRef, trapTab = false }: Args
     if (!open) return;
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') {
-        onClose();
+        if (closeOnEscape) onClose();
         return;
       }
       if (!trapTab || e.key !== 'Tab') return;
@@ -102,5 +105,5 @@ export function useDialogA11y({ open, onClose, panelRef, trapTab = false }: Args
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose, panelRef, trapTab]);
+  }, [open, onClose, panelRef, trapTab, closeOnEscape]);
 }

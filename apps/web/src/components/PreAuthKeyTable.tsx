@@ -2,6 +2,8 @@
 
 'use client';
 
+import { Pagination } from './Pagination';
+import { usePaging } from '@/hooks/usePaging';
 import { useState, useTransition } from 'react';
 import { useTranslations } from 'next-intl';
 import { revokePreAuthKeyAction } from '@/lib/actions';
@@ -21,9 +23,10 @@ type Status = 'revoked' | 'expired' | 'used' | 'reusable' | 'pending';
 // doesn't have to commit to a status enum on the wire.
 export function PreAuthKeyTable({ keys }: { keys: PreAuthKey[] }) {
  const t = useTranslations('preAuthKeys');
+ const paging = usePaging(keys);
  if (keys.length === 0) {
  return (
- <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-bamboo-200/60">
+ <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-quiet">
  {t('empty')}
  </p>
  );
@@ -31,7 +34,7 @@ export function PreAuthKeyTable({ keys }: { keys: PreAuthKey[] }) {
  return (
  <div className="overflow-x-auto">
  <table className="w-full text-[13px]">
- <thead className="border-b border-[#777]/20 text-left text-xs font-medium text-bamboo-200/50">
+ <thead className="border-b border-[#777]/20 text-left text-xs font-medium text-quiet">
  <tr>
  <th className="px-4 py-3 font-medium">{t('columns.description')}</th>
  <th className="px-4 py-3 font-medium">{t('columns.status')}</th>
@@ -42,11 +45,12 @@ export function PreAuthKeyTable({ keys }: { keys: PreAuthKey[] }) {
  </tr>
  </thead>
  <tbody className="divide-y divide-[#777]/20">
- {keys.map((k) => (
+ {paging.rows.map((k) => (
  <PreAuthKeyRow key={k.id} k={k} />
  ))}
  </tbody>
  </table>
+ <Pagination page={paging} setPage={paging.setPage} />
  </div>
  );
 }
@@ -56,21 +60,21 @@ function PreAuthKeyRow({ k }: { k: PreAuthKey }) {
  return (
  <tr className="text-bamboo-100">
  <td className="px-4 py-3 text-bamboo-50">
- {k.description || <span className="text-bamboo-200/40">—</span>}
+ {k.description || <span className="text-quiet">—</span>}
  </td>
  <td className="px-4 py-3">
  <StatusBadge status={statusOf(k)} t={t} />
  </td>
- <td className="px-4 py-3 text-xs text-bamboo-200/60">
+ <td className="px-4 py-3 text-xs text-quiet">
  {k.reusable ? t('kind.reusable') : t('kind.oneShot')}
  </td>
  <td className="px-4 py-3 text-xs font-mono">{k.useCount}</td>
- <td className="px-4 py-3 text-xs text-bamboo-200/60">
+ <td className="px-4 py-3 text-xs text-quiet">
  {formatTimestamp(k.createdAt)}
  </td>
  <td className="px-4 py-3 text-right">
  {statusOf(k) === 'revoked' ? (
- <span className="text-xs text-bamboo-200/40">{t('actions.alreadyRevoked')}</span>
+ <span className="text-xs text-quiet">{t('actions.alreadyRevoked')}</span>
  ) : (
  <RevokeButton id={k.id} />
  )}
@@ -155,7 +159,7 @@ function StatusBadge({
  const dot: Record<Status, string> = {
  revoked: 'border border-zinc-400 bg-transparent ',
  expired: 'bg-zinc-300 ',
- used: 'bg-ink-9000 ',
+ used: 'bg-zinc-500',
  reusable: 'bg-bamboo-500',
  pending: 'border border-bamboo-500 bg-transparent',
  };

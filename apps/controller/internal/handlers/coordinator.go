@@ -256,6 +256,18 @@ func (h *CoordinatorHandler) PublishPeerUpdatedIfVisible(ctx context.Context, te
 	})
 }
 
+// PublishPeerRemoved tells a tenant's connected devices that a peer is
+// no longer part of the mesh, so they drop its key now instead of at
+// their next full refresh. Disabling a peer says so through
+// SetPeerStatus; deleting one goes through here.
+func (h *CoordinatorHandler) PublishPeerRemoved(ctx context.Context, tenantID, peerID uuid.UUID) {
+	h.publishPeerEvent(ctx, tenantID, &bamboov1.WatchPeersEvent{
+		Event: &bamboov1.WatchPeersEvent_PeerRemoved{
+			PeerRemoved: &bamboov1.PeerRemoved{PeerId: peerID.String()},
+		},
+	})
+}
+
 // publishPeerEvent is the single publisher for peer membership events.
 // PeerAdded and PeerUpdated carry no AllowedIps (the bus is tenant-wide
 // and AllowedIps differ per recipient), and a client enforcing ACLs
@@ -653,7 +665,13 @@ func (h *CoordinatorHandler) Register(ctx context.Context, req *bamboov1.Registe
 		if autoApprove {
 			initialApproval = "approved"
 		}
-		err = db.WithTenant(ctx, h.pool, tenant.ID, func(q db.Querier) error {
+		// Two devices that register at the same moment read the same
+		// set of used addresses and pick the same free one; the unique
+		// index lets one insert through. The loser's transaction is
+		// rolled back whole, so it is simply run again.
+		const addressAttempts = 5
+		addressTaken := false
+		insertPeer := func(q db.Querier) error {
 			if preAuthKey != nil {
 				if kerr := h.auth.consumePreAuthKeyTx(ctx, q, preAuthKey); kerr != nil {
 					return kerr
@@ -683,6 +701,7 @@ func (h *CoordinatorHandler) Register(ctx context.Context, req *bamboov1.Registe
 				ApprovalStatus:     initialApproval,
 			})
 			if ierr != nil {
+				addressTaken = repo.IsAddressTaken(ierr)
 				return status.Errorf(codes.Internal, "peer insert: %v", ierr)
 			}
 			self = p
@@ -714,7 +733,16 @@ func (h *CoordinatorHandler) Register(ctx context.Context, req *bamboov1.Registe
 				Diff:         marshalDiff(auditDiff),
 			})
 			return nil
-		})
+		}
+		for attempt := 1; ; attempt++ {
+			addressTaken = false
+			err = db.WithTenant(ctx, h.pool, tenant.ID, insertPeer)
+			if err == nil || !addressTaken || attempt == addressAttempts {
+				break
+			}
+			slog.Info("mesh address was taken by a concurrent registration; trying the next",
+				"tenant", tenant.Slug, "hostname", req.GetHostname(), "attempt", attempt)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -827,13 +855,11 @@ func (h *CoordinatorHandler) Register(ctx context.Context, req *bamboov1.Registe
 		if p.ID == self.ID {
 			continue
 		}
-		if !selfApproved {
-			continue
-		}
-		if p.ApprovalStatus != "approved" {
-			continue
-		}
-		if p.Status == "disabled" {
+		// Membership is asked the same way of both sides. Only the
+		// other peer's `disabled` used to be checked: a device an admin
+		// had disabled was hidden from everyone, yet was still handed
+		// everyone's keys, addresses and endpoints when it registered.
+		if !self.InMesh() || !p.InMesh() {
 			continue
 		}
 		pp := toProtoPeer(p)
@@ -1033,6 +1059,12 @@ func (h *CoordinatorHandler) WatchPeers(req *bamboov1.WatchPeersRequest, stream 
 		return err
 	}
 	defer cancel()
+	// Tell the device it is subscribed. From here every change reaches
+	// it; anything earlier it must fetch, and it waits for this before
+	// it does, so nothing can fall between the two.
+	if err := stream.SendHeader(metadata.Pairs("bamboo-watch", "subscribed")); err != nil {
+		return err
+	}
 
 	for {
 		select {
@@ -1405,6 +1437,33 @@ func computeNAT64EgressRoute(tenant *repo.Tenant, peers []*repo.Peer, now time.T
 	}
 }
 
+// effectiveRoutes are the subnet routes other peers send through p:
+// those an admin approved that p still advertises.
+//
+// A route has two flags — advertised by the device, approved by an
+// admin — and is in effect only with both. An approval can only be
+// given to an advertised route, but the device can stop advertising
+// afterwards; the approval then stays on record and takes effect again
+// if the route comes back. Only the approval used to be looked at, so
+// a route the device no longer served kept being pushed to every peer,
+// which sent that traffic nowhere.
+func effectiveRoutes(p *repo.Peer) []string {
+	if len(p.ApprovedRoutes) == 0 || len(p.AdvertisedRoutes) == 0 {
+		return nil
+	}
+	advertised := make(map[string]struct{}, len(p.AdvertisedRoutes))
+	for _, c := range p.AdvertisedRoutes {
+		advertised[c] = struct{}{}
+	}
+	var out []string
+	for _, c := range p.ApprovedRoutes {
+		if _, ok := advertised[c]; ok {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // allowedIPsFor returns the AllowedIps slice for dst as seen from src.
 // nil when src is not permitted to reach dst — clients should skip the
 // peer entirely.
@@ -1452,7 +1511,7 @@ func allowedIPsFor(p *policy.Policy, src, dst *repo.Peer, egress nat64EgressRout
 		return out
 	}
 	// Subnet router (issue #136): merge admin-approved CIDRs.
-	out = append(out, dst.ApprovedRoutes...)
+	out = append(out, effectiveRoutes(dst)...)
 	// NAT64 egress (Phase C1): when the tenant has DNS64 enabled and dst
 	// is the active approved egress, route the translation prefix to it
 	// so a permitted src's synthesised v6 traffic reaches the translator.

@@ -101,6 +101,16 @@ type session struct {
 	key    sessionKey
 	pubkey [PubKeyLen]byte // shortcut for the pubkey portion of key
 	send   chan []byte
+	// done is closed when the session ends: it was replaced by a newer
+	// connection with the same key, or its connection went away. That
+	// is the session's whole lifecycle — registered, then ended — and
+	// done is its only mark. send is never closed: forward looks a
+	// session up, lets go of the lock and then sends, so a session can
+	// end in between, and a send on a closed channel panics even
+	// inside a select with a default. A frame queued to an ended
+	// session is simply never written.
+	done     chan struct{}
+	doneOnce sync.Once
 	// peerGoneSent records destination pubkeys we've already
 	// emitted PEER_GONE for in this session. Without this, every
 	// WireGuard handshake retry to an offline peer (~every 5s)
@@ -153,6 +163,7 @@ func (s *Server) runSession(ctx context.Context, c *websocket.Conn) error {
 		key:          sessionKey{tenant: tenantID, pubkey: ch.SrcKey},
 		pubkey:       ch.SrcKey,
 		send:         make(chan []byte, 64),
+		done:         make(chan struct{}),
 		peerGoneSent: make(map[[PubKeyLen]byte]struct{}),
 	}
 	s.register(sess)
@@ -217,10 +228,9 @@ func (s *Server) writeLoop(ctx context.Context, sess *session) error {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case msg, ok := <-sess.send:
-			if !ok {
-				return nil
-			}
+		case <-sess.done:
+			return nil
+		case msg := <-sess.send:
 			if err := sess.conn.Write(ctx, websocket.MessageBinary, msg); err != nil {
 				return fmt.Errorf("write: %w", err)
 			}
@@ -292,9 +302,9 @@ func (s *Server) register(sess *session) {
 	s.mu.Lock()
 	if existing, ok := s.sessions[sess.key]; ok {
 		// A new connection from the same key replaces the old one
-		// (e.g. client reconnect after suspend). Close the old send
-		// channel so its writeLoop exits.
-		close(existing.send)
+		// (e.g. client reconnect after suspend). End the old one so
+		// its writeLoop exits.
+		existing.end()
 	}
 	s.sessions[sess.key] = sess
 	s.mu.Unlock()
@@ -304,9 +314,15 @@ func (s *Server) unregister(sess *session) {
 	s.mu.Lock()
 	if cur, ok := s.sessions[sess.key]; ok && cur == sess {
 		delete(s.sessions, sess.key)
-		close(sess.send)
 	}
 	s.mu.Unlock()
+	sess.end()
+}
+
+// end marks the session as over. Safe to call more than once and from
+// any goroutine.
+func (sess *session) end() {
+	sess.doneOnce.Do(func() { close(sess.done) })
 }
 
 // verifyAuth verifies the CLIENT_HELLO auth token. Returns the

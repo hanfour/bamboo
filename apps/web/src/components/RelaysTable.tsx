@@ -3,7 +3,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import type { Relay, RelayHealthStatus } from '@/lib/api';
 
@@ -37,29 +36,23 @@ import type { Relay, RelayHealthStatus } from '@/lib/api';
 // faster), so the latency floor is the same with vastly less
 // machinery. The SSE path is a noted follow-up when an admin
 // actually needs sub-second relay visibility.
-const relayRefreshIntervalMs = 30_000;
 const relayClockTickMs = 5_000;
 
 export function RelaysTable({ relays }: { relays: Relay[] }) {
   const t = useTranslations('relays');
-  const router = useRouter();
   // Force a re-render every clockTickMs so the "Ns ago" text on
   // each row stays fresh between server refetches. We just need a
   // changing value; the actual number is unused, useState's setter
   // is what triggers the render.
   const [, setNow] = useState(0);
   useEffect(() => {
-    const refresh = setInterval(() => router.refresh(), relayRefreshIntervalMs);
     const tick = setInterval(() => setNow((n) => n + 1), relayClockTickMs);
-    return () => {
-      clearInterval(refresh);
-      clearInterval(tick);
-    };
-  }, [router]);
+    return () => clearInterval(tick);
+  }, []);
 
   if (relays.length === 0) {
     return (
-      <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-bamboo-200/60">
+      <p className="rounded-2xl border border-dashed border-[#777]/30 p-10 text-center text-[13px] text-quiet">
         {t('empty')}
       </p>
     );
@@ -102,7 +95,7 @@ function RelayRow({ relay }: { relay: Relay }) {
           // to track to a different column to learn the cause.
           // Stage 1 already strips the URL prefix server-side so
           // this stays compact.
-          <div className="mt-1 max-w-xs truncate text-xs text-amber-400/80" title={relay.lastHealthError}>
+          <div className="mt-1 max-w-xs truncate text-xs text-warn" title={relay.lastHealthError}>
             {relay.lastHealthError}
           </div>
         )}
@@ -112,12 +105,13 @@ function RelayRow({ relay }: { relay: Relay }) {
           <time
             dateTime={relay.lastHealthCheckAt}
             title={relay.lastHealthCheckAt}
-            className="text-xs text-bamboo-200/70"
+            className="text-xs text-quiet"
+            suppressHydrationWarning
           >
             {formatRelative(relay.lastHealthCheckAt)}
           </time>
         ) : (
-          <span className="text-xs text-bamboo-200/40">{t('lastCheck.never')}</span>
+          <span className="text-xs text-quiet">{t('lastCheck.never')}</span>
         )}
       </Td>
     </tr>
@@ -135,8 +129,8 @@ function HealthBadge({ status }: { status: RelayHealthStatus }) {
   const t = useTranslations('relays.health');
   const cls = {
     healthy: 'border-bamboo-300/60 text-bamboo-200',
-    unhealthy: 'border-amber-500/60 text-amber-400',
-    unknown: 'border-bamboo-200/30 text-bamboo-200/60',
+    unhealthy: 'border-amber-500/60 text-warn',
+    unknown: 'border-bamboo-200/30 text-quiet',
   }[status];
   return (
     <span
@@ -149,7 +143,7 @@ function HealthBadge({ status }: { status: RelayHealthStatus }) {
 
 function Th({ children }: { children: React.ReactNode }) {
   return (
-    <th className="px-4 py-2 text-left text-xs font-medium uppercase tracking-wide text-bamboo-200/60">
+    <th className="px-4 py-2 text-left text-xs font-medium uppercase tracking-wide text-quiet">
       {children}
     </th>
   );

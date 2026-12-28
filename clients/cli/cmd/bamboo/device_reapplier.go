@@ -115,9 +115,38 @@ func (r *deviceReapplier) Reapply(ctx context.Context, overrides map[string]stri
 	return r.reapply(ctx, merged)
 }
 
-func (r *deviceReapplier) replaceRelay(ctx context.Context, overrides map[string]string) error {
+// replaceRelay moves the device onto a new relay session, whose
+// per-peer proxies are given. A peer is "direct" or "relayed"; the new
+// session changes where relayed peers go, not which peers are relayed:
+//
+//   - a peer that was relayed stays relayed, on the new session;
+//   - a peer with no direct endpoint at all can only be reached by
+//     relay, so it is relayed;
+//   - a peer on a direct path stays direct. The fallback monitor of the
+//     new session moves it if that path stops working.
+//
+// It used to put every peer that had a proxy onto the relay, so one
+// relay failing its health check — which makes every client swap —
+// took the whole mesh off its direct paths.
+func (r *deviceReapplier) replaceRelay(ctx context.Context, proxies map[string]string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	overrides := make(map[string]string)
+	if r.base != nil {
+		for _, p := range r.base.Peers {
+			key := p.PublicKey.Base64()
+			ep := proxies[key]
+			if ep == "" {
+				continue
+			}
+			// On a relay proxy, that is; an override can also pin a
+			// direct address the peer was learned at.
+			relayed := clientsync.EndpointIsLoopback(r.overrides[key])
+			if relayed || p.Endpoint == "" {
+				overrides[key] = ep
+			}
+		}
+	}
 	if err := r.reapply(ctx, overrides); err != nil {
 		return err
 	}
@@ -148,6 +177,14 @@ func (g relayGeneration) Reapply(ctx context.Context, overrides map[string]strin
 		merged[key] = endpoint
 	}
 	return r.reapply(ctx, merged)
+}
+
+// NextCandidate moves a peer on to its next direct candidate; the
+// fallback monitor asks for it after a direct try that failed.
+func (g relayGeneration) NextCandidate(publicKey string) {
+	if rot := g.owner.rotator; rot != nil {
+		rot.Advance(publicKey)
+	}
 }
 
 func (r *deviceReapplier) restoreCurrent(ctx context.Context) error {

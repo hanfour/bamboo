@@ -51,8 +51,10 @@ var candidateBackoff = []time.Duration{30 * time.Second, 60 * time.Second, 120 *
 //     intent no longer changes, and the device leaves an endpoint
 //     alone while the intent is unchanged (#309).
 //   - the relay fallback moved it to a relay proxy. The relay owns the
-//     endpoint from then on; rotation would only fight it. A relayed
-//     peer never resumes.
+//     endpoint from then on; rotation would only fight it. The fallback
+//     monitor tries a relayed peer directly again itself, and calls
+//     Advance after a try that failed so the next one uses the next
+//     candidate.
 //
 // A stopped, non-relayed peer resumes when its last handshake is older
 // than HandshakeFreshness and over one CandidateProbeTimeout window it
@@ -74,9 +76,10 @@ var candidateBackoff = []time.Duration{30 * time.Second, 60 * time.Second, 120 *
 // sets a 25s keepalive on every peer, so in practice each candidate
 // gets real attempts.
 //
-// With the default timings a peer with dead candidates is still probing
-// (or backing off) when RunRelayFallback's 60s threshold fires, so the
-// relay takes over and rotation stops for it.
+// RunRelayFallback sends a peer with no handshake to the relay after
+// DirectGrace, well inside the first candidate's window, so for a peer
+// that has a relay the candidates after the first are tried by that
+// monitor's probes, not here.
 type CandidateRotator struct {
 	mu       stdsync.Mutex
 	local    func() []netip.Prefix
@@ -121,6 +124,19 @@ func (r *CandidateRotator) Select(cfg *wg.DeviceConfig) *wg.DeviceConfig {
 	}
 	r.peers = next
 	return &out
+}
+
+// Advance moves a peer on to its next candidate, wrapping round. The
+// relay fallback monitor calls it when a direct try of a relayed peer
+// failed.
+func (r *CandidateRotator) Advance(publicKey string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	st, ok := r.peers[publicKey]
+	if !ok || len(st.list()) < 2 {
+		return
+	}
+	r.peers[publicKey] = st.assign((st.index+1)%len(st.list()), r.now())
 }
 
 // Observe advances rotation from a device stats snapshot. relayed holds

@@ -5,6 +5,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { redirect } from '@/i18n/routing';
 import { fetchMe } from '@/lib/api';
 import { controllerPublicUrl } from '@/lib/publicUrl';
+import { BrandMark } from '@/components/BrandMark';
 
 
 // The sign-in page. It stands alone: ChromeShell drops the sidebar on
@@ -18,23 +19,43 @@ export default async function LoginPage({ params }: { params: Promise<{ locale: 
  const t = await getTranslations('landing');
  const tl = await getTranslations('login');
 
+ const points = ['direct', 'screens', 'control'] as const;
+
+ // Two halves: what the product is, then the way in. Someone who lands
+ // here from a link should know what they are signing in to.
  return (
- <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center">
- <div className="w-full max-w-sm rounded-2xl bg-ink-900 p-8">
- <div className="text-[17px] font-semibold leading-none tracking-tight text-bamboo-50">
+ <div className="mx-auto grid min-h-[calc(100vh-4rem)] max-w-5xl items-center gap-10 lg:grid-cols-[1.1fr_1fr]">
+ <section>
+ <div className="flex items-center gap-2 text-[17px] font-semibold leading-none tracking-tight text-bamboo-50">
+ <BrandMark />
  bamboo
  </div>
- <h1 className="mt-8 text-2xl font-medium tracking-tight text-bamboo-50">{tl('title')}</h1>
- <p className="mt-2 text-[13px] text-bamboo-200/60">{t('subtitle')}</p>
+ <h1 className="mt-8 max-w-md text-3xl font-medium leading-tight tracking-tight text-bamboo-50">{t('headline')}</h1>
+ <p className="mt-4 max-w-md text-base text-quiet">{t('lead')}</p>
+ <ul className="mt-8 space-y-5">
+ {points.map((k) => (
+ <li key={k} className="flex gap-3">
+ <span aria-hidden className="mt-2 h-2 w-2 shrink-0 rounded-full bg-accent" />
+ <span>
+ <span className="block text-sm font-medium text-bamboo-50">{t(`points.${k}.title`)}</span>
+ <span className="block text-sm text-quiet">{t(`points.${k}.desc`)}</span>
+ </span>
+ </li>
+ ))}
+ </ul>
+ </section>
+ <section className="w-full max-w-sm justify-self-center rounded-2xl bg-ink-900 p-8 lg:justify-self-end">
+ <h2 className="text-xl font-medium tracking-tight text-bamboo-50">{tl('title')}</h2>
+ <p className="mt-2 text-sm text-quiet">{t('subtitle')}</p>
  <a
  href={controllerPublicUrl('/auth/google/login')}
- className="mt-8 flex h-10 w-full items-center justify-center gap-2 rounded-full bg-bamboo-50 text-[13px] font-medium text-ink-950 transition-colors hover:bg-bamboo-100"
+ className="mt-8 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-bamboo-50 text-sm font-medium text-ink-950 transition-colors hover:bg-bamboo-100"
  >
  <GoogleMark />
  {t('signInWithGoogle')}
  </a>
- <p className="mt-6 text-xs leading-5 text-bamboo-200/50">{t('selfHosted')}</p>
- </div>
+ <p className="mt-6 text-xs leading-5 text-quiet">{t('selfHosted')}</p>
+ </section>
  </div>
  );
 }

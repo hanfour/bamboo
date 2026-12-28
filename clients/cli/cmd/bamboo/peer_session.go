@@ -158,12 +158,15 @@ func restRegister(ctx context.Context, hostname, wgPublicKey, osName, version, p
 		"tenantSlug":         tenantSlug,
 		"endpoints":          endpoints,
 	}
-	// Omit empty advertise fields so dev-fallback registers (no routes,
-	// no exit-node) keep the wire shape identical to pre-#136/#137
-	// deployments — keeps controller-side defaulting behaviour stable.
-	if len(advertisedRoutes) > 0 {
-		reqBody["advertisedRoutes"] = advertisedRoutes
+	// The routes are always sent, also when there are none: this
+	// device is the authority on what it advertises, and the controller
+	// leaves the stored list alone when the field is missing. Leaving it
+	// out for "none" meant a device restarted without
+	// --advertise-routes went on advertising its old routes for ever.
+	if advertisedRoutes == nil {
+		advertisedRoutes = []string{}
 	}
+	reqBody["advertisedRoutes"] = advertisedRoutes
 	if advertiseExitNode {
 		reqBody["advertiseExitNode"] = true
 	}

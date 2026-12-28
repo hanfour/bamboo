@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages } from 'next-intl/server';
+import { Breadcrumb } from '@/components/Breadcrumb';
 import { notFound } from 'next/navigation';
 import { Inter } from 'next/font/google';
 import { themeInitScript } from '@/lib/theme';
@@ -23,7 +24,7 @@ const bodySans = Inter({
 });
 
 export const metadata = {
- title: 'bamboo',
+ title: { default: 'bamboo', template: '%s · bamboo' },
  description: 'AI-native zero-trust mesh networking',
 };
 
@@ -62,6 +63,7 @@ export default async function LocaleLayout({
  so the HamburgerButton in TopBar can toggle the Sidebar
  even though they're separate component subtrees. */}
  <ChromeShell topBar={<TopBar />} sidebar={<Sidebar footer={<SidebarUser />} />}>
+ <Breadcrumb />
  {children}
  </ChromeShell>
  </NextIntlClientProvider>

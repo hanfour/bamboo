@@ -45,6 +45,8 @@ should use the app under clients/apple/.`,
 	// Don't dump the entire usage block on every RunE error; the error
 	// message is enough.
 	SilenceUsage: true,
+	// Execute prints the error once; without this cobra prints it too.
+	SilenceErrors: true,
 }
 
 // Execute runs the root command.

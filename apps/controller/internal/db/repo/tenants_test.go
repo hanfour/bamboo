@@ -121,3 +121,40 @@ func TestTenants_SetNAT64Config(t *testing.T) {
 		t.Errorf("after clear: NAT64Prefix=%q DNS64Enabled=%v", cleared.NAT64Prefix, cleared.DNS64Enabled)
 	}
 }
+
+// Two devices joining a brand-new tenant at the same moment both ask
+// for it to exist. Neither may fail because the other got there first.
+func TestTenants_GetOrCreate_ConcurrentFirstUse(t *testing.T) {
+	pool := requireDB(t)
+	r := repo.NewTenants(pool)
+	slug := "race-" + uuid.NewString()[:8]
+	const n = 12
+	errs := make(chan error, n)
+	ids := make(chan uuid.UUID, n)
+	start := make(chan struct{})
+	for i := 0; i < n; i++ {
+		go func() {
+			<-start
+			tn, err := r.GetOrCreate(context.Background(), slug, "Race", repo.DefaultTenantCIDR)
+			if err != nil {
+				errs <- err
+				return
+			}
+			ids <- tn.ID
+			errs <- nil
+		}()
+	}
+	close(start)
+	var first uuid.UUID
+	for i := 0; i < n; i++ {
+		if err := <-errs; err != nil {
+			t.Fatalf("GetOrCreate under contention: %v", err)
+		}
+		id := <-ids
+		if first == uuid.Nil {
+			first = id
+		} else if id != first {
+			t.Fatalf("two tenants for one slug: %s and %s", first, id)
+		}
+	}
+}

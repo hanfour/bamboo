@@ -19,6 +19,7 @@
 //      is the dev fallback when no session cookie is present yet — the
 //      controller honors it only when BAMBOO_REQUIRE_AUTH is unset.
 
+import type { Link, NetworkSample } from './links';
 import { cookies } from 'next/headers';
 
 import type { IngressList } from './ingress';
@@ -84,6 +85,7 @@ type ApiPeer = {
   approvedAt?: string;
   connectionPath?: 'direct' | 'relay' | 'unknown' | null;
   connectionPathAt?: string;
+  screenSharing?: boolean;
   connectionLatencyMs?: number;
   // Issue #136 / #137 advertise fields. Optional/missing for pre-
   // #149 controller deployments; the mapper backfills to []/false.
@@ -132,6 +134,7 @@ function apiPeerToPeer(p: ApiPeer): Peer {
     connectionPath: p.connectionPath ?? undefined,
     connectionPathAt: p.connectionPathAt,
     connectionLatencyMs: p.connectionLatencyMs,
+    screenSharing: p.screenSharing ?? false,
     advertisedRoutes: p.advertisedRoutes ?? [],
     approvedRoutes: p.approvedRoutes ?? [],
     exitNodeCapable: p.exitNodeCapable ?? false,
@@ -178,6 +181,10 @@ type ApiOverview = {
 };
 
 type ApiMe = {
+  // unavailable: the controller could not be asked (network, 5xx). It
+  // is not the same as signed out: the caller does not know who this
+  // is, and must not show "Sign in" to someone who is signed in.
+  unavailable?: true;
   authenticated: boolean;
   userId?: string;
   email?: string;
@@ -231,14 +238,17 @@ export async function fetchOverview(): Promise<FetchResult<ApiOverview>> {
   return fetchResult<ApiOverview>('/api/v1/overview');
 }
 
-// fetchMe deliberately stays "shape-stable" because the header reads
-// it for every page render and treats every failure as "unauthenticated".
-// Internally it still uses fetchResult so a 5xx surfaces in the log,
-// but the public return type collapses to ApiMe with authenticated=false.
+// fetchMe stays "shape-stable" because the header reads it on every
+// page render. Three answers are told apart: signed in (the value),
+// signed out (authenticated false), and unknown — the controller did
+// not answer — which carries unavailable. Unknown used to read as
+// signed out, so one failed request showed a signed-in admin a
+// "Sign in" button and hid the admin controls.
 export async function fetchMe(): Promise<ApiMe> {
   const r = await fetchResult<ApiMe>('/api/v1/me');
   if (r.kind === 'ok') return r.value;
-  return { authenticated: false, tenantId: '', tenantSlug: TENANT };
+  const signedOut: ApiMe = { authenticated: false, tenantId: '', tenantSlug: TENANT };
+  return r.kind === 'error' ? { ...signedOut, unavailable: true } : signedOut;
 }
 
 export async function fetchPeers(): Promise<FetchResult<PeersResponse>> {
@@ -412,6 +422,26 @@ export async function fetchPresence(days = 371): Promise<PresenceEntry[]> {
   );
   if (r.kind !== 'ok') return [];
   return r.value.entries ?? [];
+}
+
+// fetchLinks returns the tunnels that are up now, one per pair of
+// devices. It is a side-channel: a controller that predates it, or a
+// failure, reads as "no links" and the pages fall back to what each
+// device says about itself.
+export async function fetchLinks(): Promise<Link[]> {
+  const r = await fetchResult<{ links: Link[] }>('/api/v1/links');
+  if (r.kind !== 'ok') return [];
+  return r.value.links ?? [];
+}
+
+// fetchNetworkHistory returns the five-minute samples behind the
+// overview's trends; empty on any failure.
+export async function fetchNetworkHistory(hours = 24): Promise<NetworkSample[]> {
+  const r = await fetchResult<{ samples: NetworkSample[] }>(
+    `/api/v1/overview/history?hours=${encodeURIComponent(String(hours))}`,
+  );
+  if (r.kind !== 'ok') return [];
+  return r.value.samples ?? [];
 }
 
 export async function fetchActivity(limit = 20): Promise<FetchResult<ActivityEvent[]>> {

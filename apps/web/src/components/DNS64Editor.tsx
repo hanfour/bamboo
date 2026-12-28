@@ -43,6 +43,9 @@ export function DNS64Editor({
         <input
           type="checkbox"
           checked={enabled}
+          // Locked while saving: an edit made then would be on screen
+          // under "Saved" without having been sent.
+          disabled={pending}
           onChange={(e) => {
             setEnabled(e.target.checked);
             setResult(null);
@@ -51,16 +54,19 @@ export function DNS64Editor({
         />
         {t('dns64Enabled')}
       </label>
-      <p className="text-xs text-bamboo-200/60">{t('dns64Hint')}</p>
+      <p className="text-xs text-quiet">{t('dns64Hint')}</p>
 
       <div className="grid grid-cols-[10rem_1fr] items-center gap-3 text-sm">
-        <label htmlFor="nat64-prefix" className="text-bamboo-200/60">
+        <label htmlFor="nat64-prefix" className="text-quiet">
           {t('nat64Prefix')}
         </label>
         <input
           id="nat64-prefix"
           type="text"
           value={prefix}
+          // Locked while saving: an edit made then would be on screen
+          // under "Saved" without having been sent.
+          disabled={pending}
           onChange={(e) => {
             setPrefix(e.target.value);
             setResult(null);
@@ -71,7 +77,7 @@ export function DNS64Editor({
           className="min-w-0 rounded-md border border-bamboo-200/30 bg-ink-950 px-3 py-1.5 font-mono text-xs text-bamboo-50 outline-none focus:border-bamboo-300 focus:ring-1 focus:ring-bamboo-300"
         />
       </div>
-      <p className="text-xs text-bamboo-200/60">{t('nat64PrefixHint')}</p>
+      <p className="text-xs text-quiet">{t('nat64PrefixHint')}</p>
 
       <div className="flex items-center gap-3 pt-1">
         <button
@@ -92,7 +98,7 @@ export function DNS64Editor({
       {result && !result.ok && (
         <div
           role="alert"
-          className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-red-400"
+          className="rounded-md border border-red-900/50 px-3 py-2 text-sm text-bad"
         >
           {t('saveError')}: {result.msg}
         </div>

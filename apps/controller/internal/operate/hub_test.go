@@ -280,3 +280,31 @@ func TestPTYEndOnDisconnectAndReplace(t *testing.T) {
 		t.Fatalf("disconnected = %+v", e)
 	}
 }
+
+// A device that refuses to start a terminal has none. The entry made
+// before asking used to stay, so the device looked as if a session was
+// open, and it never ended.
+func TestRefusedTerminalLeavesNoSession(t *testing.T) {
+	h := NewHub()
+	ends := make(chan PTYEnd, 1)
+	h.SetOnPTYEnd(func(_ string, e PTYEnd) { ends <- e })
+	frames, _, detach := h.Attach("peer", true)
+	defer detach()
+
+	got := make(chan Result, 1)
+	go func() {
+		res, _ := h.Call(context.Background(), "peer", Frame{OpID: "op-1", Kind: KindPTYStart, Rows: 24, Cols: 80})
+		got <- res
+	}()
+	recvFrame(t, frames)
+	h.Result("peer", Result{OpID: "op-1", OK: false, Error: "no shell"})
+	if res := <-got; res.OK {
+		t.Fatalf("result %+v", res)
+	}
+	if sub, ok := h.Subscribe("peer"); ok {
+		t.Fatalf("a refused terminal is still listed: %+v", sub)
+	}
+	if e := recvEnd(t, ends); e.Reason != EndFailed || e.OpID != "op-1" {
+		t.Fatalf("end %+v", e)
+	}
+}
