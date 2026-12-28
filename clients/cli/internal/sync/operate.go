@@ -28,6 +28,14 @@ type OperateDialer func(ctx context.Context) (OperateStream, error)
 // operateAfter is the reconnect wait. Tests replace it.
 var operateAfter = time.After
 
+// operateNow is the clock that measures how long a desk connection
+// lasted. Tests replace it.
+var operateNow = time.Now
+
+// operateSettled is how long a connection must have lasted to count as
+// having worked.
+const operateSettled = time.Minute
+
 // RunOperate keeps the admin desk connected. An old controller that
 // does not know Operate is retried with backoff; the tunnel stays up.
 func RunOperate(ctx context.Context, dial OperateDialer, peerID string, exec bool, desk *session.Desk) {
@@ -37,9 +45,17 @@ func RunOperate(ctx context.Context, dial OperateDialer, peerID string, exec boo
 	backoff := initialBackoff
 	warnedUnsupported := false
 	for ctx.Err() == nil {
+		started := operateNow()
 		err := operateOnce(ctx, dial, peerID, exec, desk)
 		if ctx.Err() != nil {
 			return
+		}
+		// A desk that stayed connected was working: the next reconnect
+		// starts from the short wait again. The wait used to only grow,
+		// so after a few disconnects over a long uptime every restart
+		// of the controller left the desk offline for half a minute.
+		if operateNow().Sub(started) >= operateSettled {
+			backoff = initialBackoff
 		}
 		if status.Code(err) == codes.Unimplemented {
 			if !warnedUnsupported {
@@ -57,9 +73,7 @@ func RunOperate(ctx context.Context, dial OperateDialer, peerID string, exec boo
 			return
 		case <-operateAfter(backoff):
 		}
-		if backoff < maxBackoff {
-			backoff *= 2
-		}
+		backoff = nextBackoff(backoff)
 	}
 }
 

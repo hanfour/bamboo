@@ -582,6 +582,10 @@ type apiPeerJSON struct {
 	ConnectionPath      *string    `json:"connectionPath,omitempty"`
 	ConnectionPathAt    *time.Time `json:"connectionPathAt,omitempty"`
 	ConnectionLatencyMs *int32     `json:"connectionLatencyMs,omitempty"`
+	// ScreenSharing is true while the peer reports that it shares its
+	// desktop with the mesh. The viewer connects device to device;
+	// this only tells the UI that there is a screen to open.
+	ScreenSharing bool `json:"screenSharing,omitempty"`
 	// UpgradeAvailable is true iff the peer's ClientVersion is
 	// strictly behind the release-feed's latest tag. Omitempty
 	// elides the false case so a disabled feed produces the same
@@ -657,6 +661,7 @@ func peerToJSON(p *repo.Peer) apiPeerJSON {
 		ConnectionPath:      p.ConnectionPath,
 		ConnectionPathAt:    p.ConnectionPathAt,
 		ConnectionLatencyMs: p.ConnectionLatencyMs,
+		ScreenSharing:       p.ScreenSharing,
 		// ApprovedByEmail intentionally left empty here — the
 		// admin's email lives on users, and we don't LEFT JOIN
 		// twice in the peer queries. The pending-list UI doesn't
@@ -698,8 +703,12 @@ func (h *HTTPServer) apiPeers(w http.ResponseWriter, r *http.Request, tenant *re
 		out = append(out, peerToJSON(p))
 	}
 	augmentUpgradeAvailable(out, latest)
+	// ?q= &status= &limit= &offset= filter and page the list; without
+	// them it is everything, as before. total counts what matched.
+	out, total := parsePeersPage(r.URL.Query()).apply(out)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"peers":               out,
+		"total":               total,
 		"latestClientVersion": latest, // "" when disabled / stale
 	})
 }
@@ -1720,6 +1729,10 @@ func (h *HTTPServer) apiPeerDelete(w http.ResponseWriter, r *http.Request, authn
 		return
 	}
 	h.emitAuditHook(r.Context(), auditEv, auditOK)
+	// A deleted peer leaves the mesh as a disabled one does: the other
+	// devices are told now. Without this they kept its key and allowed
+	// addresses until something unrelated made them refresh.
+	h.coord.PublishPeerRemoved(r.Context(), tenant.ID, id)
 	if affectsIngress && !h.bumpIngressPolicy(r.Context(), w, tenant.ID) {
 		return
 	}

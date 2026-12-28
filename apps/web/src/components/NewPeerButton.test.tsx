@@ -38,4 +38,41 @@ describe('NewPeerButton', () => {
     });
     expect(await screen.findByText('resultTitle')).toBeInTheDocument();
   });
+
+  it('keeps the one-time key on the screen until Done is pressed', async () => {
+    const user = userEvent.setup();
+    render(<NewPeerButton tenantSlug="default" />);
+    await user.click(screen.getByRole('button', { name: 'button' }));
+    await user.click(screen.getByRole('button', { name: 'submit' }));
+    expect(await screen.findByText('resultTitle')).toBeInTheDocument();
+
+    // Esc closes a form, not a secret that was never copied.
+    await user.keyboard('{Escape}');
+    expect(screen.getByText('resultTitle')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'done' }));
+    expect(screen.queryByText('resultTitle')).not.toBeInTheDocument();
+  });
+
+  it('closes an untouched form on Esc and opens it empty again', async () => {
+    const user = userEvent.setup();
+    render(<NewPeerButton tenantSlug="default" />);
+    await user.click(screen.getByRole('button', { name: 'button' }));
+    await user.type(screen.getByLabelText('descriptionLabel'), 'left over');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByText('formTitle')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'button' }));
+    expect(screen.getByLabelText('descriptionLabel')).toHaveValue('');
+  });
+
+  it('shows a request that never arrived as an error in the form', async () => {
+    vi.mocked(mintPreAuthKeyAction).mockRejectedValueOnce(new Error('offline'));
+    const user = userEvent.setup();
+    render(<NewPeerButton tenantSlug="default" />);
+    await user.click(screen.getByRole('button', { name: 'button' }));
+    await user.click(screen.getByRole('button', { name: 'submit' }));
+    expect(await screen.findByText(/requestFailed/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'submit' })).toBeEnabled();
+  });
 });

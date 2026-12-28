@@ -3,6 +3,7 @@
 package stun
 
 import (
+	"context"
 	"encoding/binary"
 	"net"
 	"net/netip"
@@ -116,4 +117,41 @@ func newFakeServer(t *testing.T, claimed netip.Addr) (string, *net.UDPConn) {
 		}
 	}()
 	return conn.LocalAddr().String(), conn
+}
+
+func TestDiscover_NameLookupIsBoundedByTheTimeout(t *testing.T) {
+	old := lookupIP
+	defer func() { lookupIP = old }()
+	release := make(chan struct{})
+	defer close(release)
+	// A resolver that never answers, and ignores the context.
+	lookupIP = func(context.Context, string) ([]net.IP, error) {
+		<-release
+		return nil, nil
+	}
+	start := time.Now()
+	_, err := DiscoverFrom("", "stun.invalid:3478", 200*time.Millisecond)
+	if err == nil {
+		t.Fatal("no error from a lookup that never answers")
+	}
+	if took := time.Since(start); took > 2*time.Second {
+		t.Fatalf("the lookup held the caller for %v with a 200ms timeout", took)
+	}
+}
+
+func TestDiscover_ResolvesANameThroughTheResolver(t *testing.T) {
+	old := lookupIP
+	defer func() { lookupIP = old }()
+	var asked string
+	lookupIP = func(_ context.Context, host string) ([]net.IP, error) {
+		asked = host
+		return []net.IP{net.ParseIP("::1"), net.ParseIP("127.0.0.1")}, nil
+	}
+	addr, err := resolveUDP("stun.test:3478", time.Now().Add(time.Second))
+	if err != nil || asked != "stun.test" || addr.String() != "127.0.0.1:3478" {
+		t.Fatalf("resolveUDP = %v, %v (asked %q)", addr, err, asked)
+	}
+	if addr, err := resolveUDP("192.0.2.7:19302", time.Now().Add(time.Second)); err != nil || addr.String() != "192.0.2.7:19302" {
+		t.Fatalf("literal address = %v, %v", addr, err)
+	}
 }

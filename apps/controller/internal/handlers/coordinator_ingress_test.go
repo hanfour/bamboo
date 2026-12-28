@@ -51,9 +51,9 @@ func ingressFixture() (ingress, target, bystander *repo.Peer, view ingressView) 
 	ingress = &repo.Peer{ID: uuid.New(), IP: "100.64.0.9", IP6: "fd7a:115c:a1e0::9", Tags: []string{policy.IngressTag}}
 	target = &repo.Peer{
 		ID: uuid.New(), IP: "100.64.0.5", IP6: "fd7a:115c:a1e0::5",
-		ApprovedRoutes: []string{"10.0.0.0/24"}, ExitNodeApproved: true,
+		AdvertisedRoutes: []string{"10.0.0.0/24"}, ApprovedRoutes: []string{"10.0.0.0/24"}, ExitNodeApproved: true,
 	}
-	bystander = &repo.Peer{ID: uuid.New(), IP: "100.64.0.7", ApprovedRoutes: []string{"10.1.0.0/24"}}
+	bystander = &repo.Peer{ID: uuid.New(), IP: "100.64.0.7", AdvertisedRoutes: []string{"10.1.0.0/24"}, ApprovedRoutes: []string{"10.1.0.0/24"}}
 	view = newIngressView([]repo.IngressRoute{{ServiceID: uuid.New(), PeerID: target.ID, PeerIP: target.IP, TargetPort: 47800}})
 	return ingress, target, bystander, view
 }
@@ -120,7 +120,7 @@ func TestAllowedIPsFor_IngressPairGetsOnlyPeerAddresses(t *testing.T) {
 	if got := allowedIPsFor(nil, ingress, target, egress); !slices.Equal(got, []string{"100.64.0.5/32", "fd7a:115c:a1e0::5/128"}) {
 		t.Errorf("ingress -> target = %v; routes, exit and NAT64 must not leak", got)
 	}
-	ingress.ApprovedRoutes = []string{"192.168.9.0/24"}
+	ingress.AdvertisedRoutes, ingress.ApprovedRoutes = []string{"192.168.9.0/24"}, []string{"192.168.9.0/24"}
 	ingress.ExitNodeApproved = true
 	target.UsingExitNodePeerID = &ingress.ID
 	egress.egressID = ingress.ID

@@ -19,6 +19,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -73,7 +74,11 @@ Ctrl-C, at which point the interface is removed.
 While the tunnel is up, this device also listens for session requests
 on its mesh IP at port 54110. The allowlist is the controller's peer
 set, and it follows peer join and leave. File transfer and messages
-are accepted from those peers. Commands run only with --session-exec.`,
+are accepted from those peers. Commands run only with --session-exec.
+
+With --screen this device's desktop is shared with those same peers: as
+VNC on the mesh IP at port 5900 and as a browser viewer at port 54111.
+"bamboo screens" opens the screens of your other devices.`,
 	RunE: runUp,
 }
 
@@ -255,6 +260,8 @@ func runUp(cmd *cobra.Command, _ []string) error {
 	defer daemonCancel()
 	startMeshSession(daemonCtx, priv, resp.GetSelf().GetIp(), cache)
 	startOperateDesk(daemonCtx, cli.Coordinator, session, resp.GetSelf().GetId())
+	startMeshScreen(daemonCtx, resp.GetSelf().GetIp(), resp.GetSelf().GetHostname(), cache)
+	startLocalScreens(daemonCtx, resp.GetSelf().GetHostname(), cache)
 
 	// onRelaysChanged is the §4 P2 multi-relay stage 4b-2 swap
 	// handler. When the controller pushes a fresh eligible-relay
@@ -290,6 +297,62 @@ func runUp(cmd *cobra.Command, _ []string) error {
 			slog.Info("region hint: using controller-inferred", "region", regionHint)
 		}
 	}
+	// wireRelay lets a relay session accept relayed packets from any
+	// peer the controller currently lists for this device, including
+	// ones that joined after the session was opened.
+	wireRelay := func(c *relay.Client) {
+		c.SetAdmit(func(key [relay.PubKeyLen]byte) bool {
+			want := base64.StdEncoding.EncodeToString(key[:])
+			_, peers := cache.Snapshot()
+			for _, p := range peers {
+				if p.GetWireguardPublicKey() == want {
+					return true
+				}
+			}
+			return false
+		})
+	}
+	// switchRelay opens a session at newURL and moves the device onto
+	// it. It is how the relay changes after start-up, whatever the
+	// reason: the controller prefers another relay, or the connection
+	// to the current one was lost and is opened again.
+	switchRelay := func(ctx context.Context, newURL string) error {
+		// cache.Snapshot returns the controller's current peer set
+		// — this is what we register with the new relay, so a peer
+		// that joined since bring-up also gets a proxy port on
+		// the new relay (and one that left no longer takes one).
+		_, cachedPeers := cache.Snapshot()
+		var newClient *relay.Client
+		var newProxies clientsync.PeerRelayMap
+		err := transition.Apply(ctx, func() (io.Closer, map[string]string, error) {
+			var err error
+			newClient, newProxies, err = openRelayAtURL(daemonCtx, newURL, resp.GetSelf().GetId(), cachedPeers, priv, session, wgPort)
+			return newClient, newProxies, err
+		})
+		if err != nil {
+			return err
+		}
+		// Cancel old fallback, start fresh with new map, close
+		// old client, commit new state. Steps in this order so
+		// the brief overlap (~ms) has both relays alive rather
+		// than neither.
+		relaySess.mu.Lock()
+		if relaySess.fallbackCancel != nil {
+			relaySess.fallbackCancel()
+		}
+		fallbackCtx, fallbackCancel := context.WithCancel(daemonCtx)
+		relaySess.fallbackCancel = fallbackCancel
+		oldClient := relaySess.client
+		relaySess.client = newClient
+		relaySess.url = newURL
+		relaySess.mu.Unlock()
+		wireRelay(newClient)
+		go clientsync.RunRelayFallback(fallbackCtx, dev, reapply.bound(), relayResolver(newClient), time.Now(), stirPeers(cache))
+		if oldClient != nil {
+			_ = oldClient.Close()
+		}
+		return nil
+	}
 	onRelaysChanged := func(handlerCtx context.Context, servers []*bamboov1.RelayServer) {
 		if pinned {
 			slog.Info("relays_changed: ignoring (BAMBOO_RELAY_URL pinned by operator)")
@@ -314,41 +377,11 @@ func runUp(cmd *cobra.Command, _ []string) error {
 		}
 		slog.Info("relays_changed: swapping relay",
 			"current", currentURL, "preferred", newURL, "region", picked.GetRegion())
-		// cache.Snapshot returns the controller's current peer set
-		// — this is what we register with the new relay, so a peer
-		// that joined since bring-up also gets a proxy port on
-		// the new relay (and one that left no longer takes one).
-		_, cachedPeers := cache.Snapshot()
-		var newClient *relay.Client
-		var newProxies clientsync.PeerRelayMap
-		err = transition.Apply(handlerCtx, func() (io.Closer, map[string]string, error) {
-			var err error
-			newClient, newProxies, err = openRelayAtURL(daemonCtx, newURL, resp.GetSelf().GetId(), cachedPeers, priv, session, wgPort)
-			return newClient, newProxies, err
-		})
-		if err != nil {
+		if err := switchRelay(handlerCtx, newURL); err != nil {
 			slog.Warn("relays_changed: relay transition failed; staying on current", "err", err)
 			return
 		}
-		// Cancel old fallback, start fresh with new map, close
-		// old client, commit new state. Steps in this order so
-		// the brief overlap (~ms) has both relays alive rather
-		// than neither.
-		relaySess.mu.Lock()
-		if relaySess.fallbackCancel != nil {
-			relaySess.fallbackCancel()
-		}
-		fallbackCtx, fallbackCancel := context.WithCancel(daemonCtx)
-		relaySess.fallbackCancel = fallbackCancel
-		oldClient := relaySess.client
-		relaySess.client = newClient
-		relaySess.url = newURL
-		relaySess.mu.Unlock()
-		go clientsync.RunRelayFallback(fallbackCtx, dev, reapply.bound(), newProxies, time.Now())
-		if oldClient != nil {
-			_ = oldClient.Close()
-		}
-		slog.Info("relays_changed: swap complete", "url", newURL, "peers", len(newProxies))
+		slog.Info("relays_changed: swap complete", "url", newURL)
 	}
 	// Bytes reporter aggregates per-peer wg counters into one cumulative
 	// pair the controller writes as a connection_events bandwidth_sample
@@ -368,11 +401,45 @@ func runUp(cmd *cobra.Command, _ []string) error {
 		relaySess.mu.Lock()
 		relaySess.fallbackCancel = fallbackCancel
 		relaySess.mu.Unlock()
-		go clientsync.RunRelayFallback(fallbackCtx, dev, reapply.bound(), relayProxies, time.Now())
+		wireRelay(relayClient)
+		go clientsync.RunRelayFallback(fallbackCtx, dev, reapply.bound(), relayResolver(relayClient), time.Now(), stirPeers(cache))
 	}
 
+	// A relay session does not reconnect by itself. Without this a
+	// relay restart left every relayed peer unreachable until the
+	// process was restarted, and choosing "the same relay again" was
+	// treated as nothing to do.
+	go watchRelay(daemonCtx, func() (<-chan struct{}, string) {
+		relaySess.mu.Lock()
+		defer relaySess.mu.Unlock()
+		if relaySess.client == nil {
+			return nil, ""
+		}
+		return relaySess.client.Done(), relaySess.url
+	}, switchRelay, sleepCtxOK)
+
 	go clientsync.RunEndpointRotation(daemonCtx, reapply.rotate)
-	go clientsync.RunHeartbeat(daemonCtx, heartbeater, resp.GetSelf().GetId(), discover, reportBytes, egress.ActiveHealth)
+	// Links: how this device reaches each peer right now. The prober
+	// runs inside the reporter, so a round trip is measured at most
+	// once per heartbeat and only on tunnels in use.
+	prober := clientsync.NewLatencyProber(clientsync.ICMPPing)
+	reportLinks := func() []clientsync.LinkReport {
+		stats, err := dev.Stats()
+		if err != nil {
+			slog.Debug("wg stats read for link report failed", "err", err)
+			return nil
+		}
+		_, peers := cache.Snapshot()
+		addrs := make(map[string]netip.Addr, len(peers))
+		for _, p := range peers {
+			if a, err := netip.ParseAddr(p.GetIp()); err == nil {
+				addrs[p.GetWireguardPublicKey()] = a
+			}
+		}
+		prober.Probe(stats, func(key string) (netip.Addr, bool) { a, ok := addrs[key]; return a, ok })
+		return clientsync.BuildLinks(stats, time.Now(), prober.Latency)
+	}
+	go clientsync.RunHeartbeat(daemonCtx, heartbeater, resp.GetSelf().GetId(), discover, reportBytes, egress.ActiveHealth, reportLinks)
 	go clientsync.RunWatchPeers(daemonCtx, adapter, reapply, priv, cache, resp.GetSelf().GetId(), refresh, onRelaysChanged, func(resp *bamboov1.RegisterResponse) { reconcileEgress(egress, resp) })
 
 	stop := make(chan os.Signal, 1)
@@ -452,6 +519,13 @@ type endpointCache struct {
 	heldNoted bool
 }
 
+// known reports whether a public endpoint has been learned.
+func (c *endpointCache) known() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.last) > 0
+}
+
 // observe records a successful discovery. When err is EADDRINUSE, the
 // listen port is already taken by the tunnel, so the previous result
 // is returned. Any other error drops this sample and leaves the
@@ -486,15 +560,68 @@ func (c *endpointCache) observe(found []string, err error) []string {
 // Most NAT types map an external port keyed on the internal source
 // port — discovering with a different port would yield an endpoint
 // other peers can't actually dial. See Finding #4.
+//
+// The host's own private addresses follow the STUN result, so two
+// devices on one network reach each other directly, also where no
+// STUN server answers. Peers order what they are given; see
+// wg.OrderCandidates.
 func discoverEndpoints(wgPort uint16) []string {
+	out := discoverPublicEndpoints(wgPort)
+	for _, e := range wg.LANEndpoints(wgPort, flagIface) {
+		if !slices.Contains(out, e) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// stunServer is the server asked for this host's public address.
+// Tests point it at an address that needs no name lookup.
+var stunServer = stun.DefaultServer
+
+// stunDiscover asks the server; tests replace it.
+var stunDiscover = stun.DiscoverFrom
+
+// stunFirstTries is how often discovery is tried while nothing has been
+// learned yet. Start-up is the only moment it can work: once WireGuard
+// holds the listen port the question cannot be asked from that port
+// again, so one lost packet then used to mean the public endpoint was
+// never learned for the life of the process.
+var stunFirstTries = 3
+
+// stunFirstWaits is how long each of those tries waits for an answer.
+var stunFirstWaits = []time.Duration{500 * time.Millisecond, 700 * time.Millisecond, 800 * time.Millisecond}
+
+func discoverPublicEndpoints(wgPort uint16) []string {
 	local := fmt.Sprintf("0.0.0.0:%d", wgPort)
-	addr, err := stun.DiscoverFrom(local, stun.DefaultServer, 2*time.Second)
+	tries := 1
+	if !stunEndpoints.known() {
+		tries = stunFirstTries
+	}
+	var (
+		addr netip.AddrPort
+		err  error
+	)
+	for i := 0; i < tries; i++ {
+		// Start-up waits for this, so the tries share about two
+		// seconds between them instead of taking two each: an answer
+		// normally comes within a fraction of a second, and where no
+		// server can be reached the tunnel is up four seconds sooner.
+		wait := 2 * time.Second
+		if tries > 1 {
+			wait = stunFirstWaits[min(i, len(stunFirstWaits)-1)]
+		}
+		addr, err = stunDiscover(local, stunServer, wait)
+		if err == nil || errors.Is(err, syscall.EADDRINUSE) {
+			break
+		}
+	}
 	if err != nil {
 		if errors.Is(err, syscall.EADDRINUSE) {
 			return stunEndpoints.observe(nil, err)
 		}
 		slog.Warn("stun discovery failed; tunnel will rely on peer-initiated handshake",
-			"server", stun.DefaultServer, "wg_port", wgPort, "err", err)
+			"server", stunServer, "wg_port", wgPort, "tries", tries, "err", err)
 		return stunEndpoints.observe(nil, err)
 	}
 	slog.Info("stun discovered endpoint", "endpoint", addr.String(), "wg_port", wgPort)
@@ -545,6 +672,56 @@ func pickFreeUDPPort() (uint16, error) {
 // §4 P2 stage 4b RelaysChanged handler can compare "what we're on
 // now" vs "what the picker would prefer now" without re-deriving
 // the chosen URL from the relay.Client (which doesn't store it).
+// relayResolver answers the fallback monitor from a live relay session:
+// asking for a peer opens its proxy if there is none yet. That is what
+// lets a peer that joined after start-up fall back to the relay.
+func relayResolver(c *relay.Client) clientsync.RelayResolver {
+	return clientsync.RelayResolverFunc(func(publicKey string) (string, bool) {
+		key, err := decodePubKey(publicKey)
+		if err != nil {
+			return "", false
+		}
+		addr, err := c.AddPeer(key)
+		if err != nil {
+			slog.Warn("relay proxy for peer", "err", err)
+			return "", false
+		}
+		return addr, true
+	})
+}
+
+// stirPeers pings peers at their mesh addresses, which sends traffic
+// through their tunnels. The fallback monitor uses it to see whether a
+// direct path it has just switched to carries anything. Three pings,
+// so that one sent just before the other end switched is not the only
+// one; it stops as soon as every peer has answered.
+func stirPeers(cache *clientsync.PeerCache) clientsync.Stirrer {
+	return stirFunc(func(_ context.Context, publicKeys []string) {
+		want := make(map[string]bool, len(publicKeys))
+		for _, k := range publicKeys {
+			want[k] = true
+		}
+		var targets []netip.Addr
+		_, peers := cache.Snapshot()
+		for _, p := range peers {
+			if !want[p.GetWireguardPublicKey()] {
+				continue
+			}
+			if addr, err := netip.ParseAddr(p.GetIp()); err == nil {
+				targets = append(targets, addr)
+			}
+		}
+		for try := 0; try < 3 && len(targets) > 0; try++ {
+			answered := clientsync.ICMPPing(targets, 300*time.Millisecond)
+			targets = slices.DeleteFunc(targets, func(a netip.Addr) bool { _, ok := answered[a]; return ok })
+		}
+	})
+}
+
+type stirFunc func(ctx context.Context, publicKeys []string)
+
+func (f stirFunc) Stir(ctx context.Context, publicKeys []string) { f(ctx, publicKeys) }
+
 func maybeOpenRelay(ctx context.Context, resp *bamboov1.RegisterResponse, priv wg.PrivateKey, session *peerSession, wgPort uint16) (*relay.Client, clientsync.PeerRelayMap, string, error) {
 	relayURL := os.Getenv("BAMBOO_RELAY_URL")
 	if relayURL == "" {

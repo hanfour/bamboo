@@ -143,6 +143,13 @@ func BuildDeviceConfig(privKey PrivateKey, resp *bamboov1.RegisterResponse) (*De
 				peerLen = 128
 			}
 			allowedIPs = []netip.Prefix{netip.PrefixFrom(peerAddr, peerLen)}
+			// A peer announced by an event carries no list either.
+			// Its v6 mesh address belongs beside the v4 one, or v6
+			// to a peer that joined after this device started goes
+			// nowhere until the next full refresh.
+			if ip6, err := netip.ParseAddr(p.GetIp6()); err == nil && ip6.Is6() && ip6 != peerAddr {
+				allowedIPs = append(allowedIPs, netip.PrefixFrom(ip6, 128))
+			}
 		}
 
 		pc := PeerConfig{

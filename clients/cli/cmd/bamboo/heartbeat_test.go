@@ -226,3 +226,61 @@ func TestRefreshingHeartbeater_KeepsErrorWhenRefreshFails(t *testing.T) {
 		t.Errorf("calls = %d, want 1 (failed refresh must not retry the heartbeat)", calls)
 	}
 }
+
+type scriptedHeartbeater struct {
+	errs  []error
+	calls int
+}
+
+func (s *scriptedHeartbeater) Heartbeat(context.Context, clientsync.HeartbeatArgs) (clientsync.HeartbeatResult, error) {
+	var err error
+	if s.calls < len(s.errs) {
+		err = s.errs[s.calls]
+	}
+	s.calls++
+	return clientsync.HeartbeatResult{}, err
+}
+
+// Only a 401 means "the bearer is stale, register again". The decision
+// used to be the text "401" anywhere in the error, so a 500 whose body
+// mentioned 401, or a refused connection to port 4010, re-registered.
+func TestRefreshOnlyOnAnUnauthorizedStatus(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		want int
+	}{
+		{"unauthorized", &httpStatusError{op: "heartbeat", code: 401}, 1},
+		{"server error that mentions 401", &httpStatusError{op: "heartbeat", code: 500, body: "upstream said 401"}, 0},
+		{"network error with the digits", errors.New("dial tcp 10.0.0.1:4010: connection refused"), 0},
+		{"forbidden", &httpStatusError{op: "heartbeat", code: 403}, 0},
+		{"not found", &httpStatusError{op: "heartbeat", code: 404}, 0},
+	}
+	for _, c := range cases {
+		refreshed := 0
+		hb := newRefreshingHeartbeater(&scriptedHeartbeater{errs: []error{c.err}}, func(context.Context) error {
+			refreshed++
+			return nil
+		})
+		_, _ = hb.Heartbeat(context.Background(), clientsync.HeartbeatArgs{PeerID: "p"})
+		if refreshed != c.want {
+			t.Errorf("%s: refreshed %d times, want %d", c.name, refreshed, c.want)
+		}
+	}
+}
+
+func TestARefusedDeviceIsRememberedUntilAccepted(t *testing.T) {
+	inner := &scriptedHeartbeater{errs: []error{
+		&httpStatusError{op: "heartbeat", code: 403},
+		errors.New("timeout"), // says nothing either way
+		nil,
+	}}
+	hb := newRefreshingHeartbeater(inner, nil).(*refreshingHeartbeater)
+	want := []int{403, 403, 0}
+	for i, w := range want {
+		_, _ = hb.Heartbeat(context.Background(), clientsync.HeartbeatArgs{PeerID: "p"})
+		if hb.refused != w {
+			t.Fatalf("after beat %d refused = %d, want %d", i+1, hb.refused, w)
+		}
+	}
+}

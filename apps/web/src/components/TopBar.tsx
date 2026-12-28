@@ -2,6 +2,7 @@
 
 import { Link } from '@/i18n/routing';
 import { HamburgerButton } from './HamburgerButton';
+import { BrandMark } from './BrandMark';
 
 // TopBar is the slim bar shown below lg only. On lg and wider the
 // Sidebar carries the brand and the signed-in user, so this bar would
@@ -13,8 +14,9 @@ export function TopBar() {
  <HamburgerButton />
  <Link
  href="/"
- className="text-[17px] font-semibold leading-none tracking-tight text-bamboo-50"
+ className="inline-flex min-h-11 items-center gap-2 text-[17px] font-semibold leading-none tracking-tight text-bamboo-50"
  >
+ <BrandMark />
  bamboo
  </Link>
  </header>
