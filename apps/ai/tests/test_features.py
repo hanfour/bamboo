@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from anomaly.features import (
@@ -33,7 +34,8 @@ def test_extract_features_columns_in_canonical_order():
     for col in NUMERIC_COLUMNS:
         assert df[col].dtype.kind in "fi"
     for col in CATEGORICAL_COLUMNS:
-        assert df[col].dtype == object
+        # object under pandas 2, the string dtype under pandas 3
+        assert pd.api.types.is_object_dtype(df[col]) or pd.api.types.is_string_dtype(df[col])
 
 
 def test_log_scale_for_byte_counters():
