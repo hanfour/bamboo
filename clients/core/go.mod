@@ -1,6 +1,6 @@
 module github.com/hanfour/bamboo/clients/core
 
-go 1.25.7
+go 1.26.12
 
 require (
 	github.com/hanfour/bamboo/apps/relay v0.0.0-20261103001130-549b92dae28c

@@ -5,7 +5,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { getMessages } from 'next-intl/server';
 import { Breadcrumb } from '@/components/Breadcrumb';
 import { notFound } from 'next/navigation';
-import { Inter } from 'next/font/google';
+import localFont from 'next/font/local';
 import { themeInitScript } from '@/lib/theme';
 import { routing } from '@/i18n/routing';
 import { TopBar } from '@/components/TopBar';
@@ -14,11 +14,16 @@ import { SidebarUser } from '@/components/SidebarUser';
 import { ChromeShell } from '@/components/ChromeShell';
 import '../globals.css';
 
-// Inter, the single UI sans. Weights 400 to 600 cover body, labels and
-// headings. Tabular figures come from Tailwind's `tabular-nums`.
-const bodySans = Inter({
- subsets: ['latin'],
- weight: ['400', '500', '600'],
+// Inter, the single UI sans. The variable font covers every weight in
+// use (400 to 600); tabular figures come from Tailwind's `tabular-nums`.
+// It is served from this repository (src/app/fonts, SIL Open Font
+// License), not fetched from Google Fonts: a build that downloads its
+// font fails whenever that download does, and an air-gapped build cannot
+// run at all.
+const bodySans = localFont({
+ src: '../fonts/inter-latin-wght.woff2',
+ weight: '100 900',
+ style: 'normal',
  variable: '--font-sans',
  display: 'swap',
 });
