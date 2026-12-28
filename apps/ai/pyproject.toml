@@ -10,7 +10,7 @@ license = { text = "AGPL-3.0-or-later" }
 requires-python = ">=3.12"
 dependencies = [
     "scikit-learn>=1.5,<2",
-    "pandas>=2.2,<3",
+    "pandas>=2.2,<4",
     "numpy>=1.26,<3",
     "clickhouse-connect>=0.7,<2",
     "joblib>=1.4,<2",
