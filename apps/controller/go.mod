@@ -7,12 +7,12 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/hanfour/bamboo/proto v0.0.0-00010101000000-000000000000
 	github.com/hashicorp/hcl/v2 v2.26.0
-	github.com/jackc/pgx/v5 v5.14.0
+	github.com/jackc/pgx/v5 v5.14.1
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/prometheus/client_golang v1.25.0
 	github.com/spf13/cobra v1.10.2
 	golang.org/x/crypto v0.62.0
-	golang.org/x/mod v0.43.0
+	golang.org/x/mod v0.44.0
 	golang.org/x/oauth2 v0.38.0
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
